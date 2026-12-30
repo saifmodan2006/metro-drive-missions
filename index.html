@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Metro Drive Missions v4.3.0 — open-source city driving game</title>
+<title>Metro Drive Missions v4.3.1 — open-source city driving game</title>
 <meta name="description" content="Free open-source mission driving game in your browser: 24 missions — parking, speed, drift, fuel-saver, highway, VIP, slalom and delivery — plus an Electric Tour, a city map, Free Roam, Daily Challenges, night and rain. No install, no ads.">
-<meta name="version" content="4.3.0">
+<meta name="version" content="4.3.1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1e33'/%3E%3Cpath d='M14 42l6-16h24l6 16' stroke='%23ffd23f' stroke-width='5' fill='none' stroke-linecap='round'/%3E%3Crect x='10' y='40' width='44' height='10' rx='4' fill='%23e23b3b'/%3E%3Ccircle cx='20' cy='52' r='5' fill='%23fff'/%3E%3Ccircle cx='44' cy='52' r='5' fill='%23fff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/style.css?v=4.3.0">
+<link rel="stylesheet" href="css/style.css?v=4.3.1">
 </head>
 <body>
-<canvas id="game" aria-label="Metro Drive Missions game canvas"></canvas>
+<canvas id="game" tabindex="-1" aria-label="Driving view. W or up to accelerate, S or down to brake, A and D or left and right to steer, G to change gear."></canvas>
 <div id="splash" aria-hidden="true"><div class="splash-inner"><div class="splash-logo">METRO DRIVE</div><div class="splash-sub">MISSIONS</div><div class="splash-bar"><div></div></div></div></div>
 
 <!-- HUD -->
@@ -51,8 +51,9 @@
       </svg>
       <div class="speedo-read"><span id="hud-speed">0</span><small>km/h</small></div>
     </div>
-    <div class="gear" id="hud-gear" title="Gear (G to toggle)">D</div>
+    <button class="gear" id="hud-gear" type="button" aria-label="Drive gear. Switch to reverse" title="Change gear (G)">D</button>
   </div>
+  <div id="drive-input" aria-hidden="true"><kbd data-drive="left">A</kbd><kbd data-drive="gas">W</kbd><kbd data-drive="brake">S</kbd><kbd data-drive="right">D</kbd><span>G · Gear</span></div>
   <!-- Touch controls -->
   <div id="touch" aria-hidden="false">
     <div class="touch-left" id="touch-buttons">
@@ -88,7 +89,7 @@
         <div id="hero-car-art" class="car-stage" aria-hidden="true"></div>
         <div class="hero-plate"><span>YOUR CAR · REAL PHOTO</span><strong id="hero-car-name">City Hatch</strong></div>
         <h1>Metro Drive <span>Missions</span></h1>
-        <p class="tagline">Short city missions. Clean driving wins. <span class="ver-chip">v4.3.0</span></p>
+        <p class="tagline">Short city missions. Clean driving wins. <span class="ver-chip">v4.3.1</span></p>
       </div>
       <div class="mode-cards">
         <button class="mode-card primary-card" id="btn-play"><svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg><strong>Missions</strong><span>24 levels · 8 modes</span></button>
@@ -171,7 +172,7 @@
       <label class="setting"><span>Steering sensitivity</span><input type="range" id="set-steer" min="70" max="140" step="5"></label>
       <h3 class="subhead">Photo credits</h3><div id="credits-list" class="credits-list"></div>
       <button class="btn danger" id="btn-reset">Reset all progress</button>
-      <p class="fineprint center">Metro Drive Missions v4.3.0 · MIT open source</p>
+      <p class="fineprint center">Metro Drive Missions v4.3.1 · MIT open source</p>
     </div>
   </section>
 
@@ -238,9 +239,10 @@
   </section>
 </main>
 
-<script src="js/core.js?v=4.3.0"></script>
-<script src="js/photos.js?v=4.3.0"></script>
-<script src="js/car-art.js?v=4.3.0"></script>
-<script src="js/game.js?v=4.3.0"></script>
+<script src="js/core.js?v=4.3.1"></script>
+<script src="js/photos.js?v=4.3.1"></script>
+<script src="js/car-art.js?v=4.3.1"></script>
+<script src="js/vehicle-sprites.js?v=4.3.1"></script>
+<script src="js/game.js?v=4.3.1"></script>
 </body>
 </html>

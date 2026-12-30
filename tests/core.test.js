@@ -100,6 +100,13 @@ ok('v2: traffic stops at red lights', () => {
   // heading east (ew): red at t=2, green at t=8
   assert(run(2) < run(8) * 0.6, 'red light holds traffic, green lets it flow');
 });
+ok('red light penalty detects entry and ignores cars already inside a junction', () => {
+  assert(C.crossedRedLight({x: 620, y: 620}, {x: 630, y: 620}, 2));
+  assert(C.crossedRedLight({x: 780, y: 620}, {x: 770, y: 620}, 2));
+  assert(!C.crossedRedLight({x: 695, y: 620}, {x: 705, y: 620}, 2));
+  assert(!C.crossedRedLight({x: 620, y: 500}, {x: 630, y: 500}, 2));
+  assert(!C.crossedRedLight({x: 620, y: 620}, {x: 630, y: 620}, 8));
+});
 ok('v2: xp levels, achievements, daily challenge deterministic', () => {
   assert.strictEqual(C.xpLevel(0).level, 1);
   assert(C.xpLevel(100).level >= 2 && C.xpLevel(5000).level > C.xpLevel(500).level);
@@ -142,10 +149,10 @@ ok('v4.1: cache-busted subresources, photos wired, no emoji UI', () => {
   const fs = require('fs');
   const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
   const game = fs.readFileSync(__dirname + '/../js/game.js', 'utf8');
-  for (const sub of ['css/style.css','js/core.js','js/photos.js','js/car-art.js','js/game.js'])
+  for (const sub of ['css/style.css','js/core.js','js/photos.js','js/car-art.js','js/vehicle-sprites.js','js/game.js'])
     assert(html.includes(sub + '?v=' + C.VERSION), sub + ' must carry ?v=' + C.VERSION);
   const subs = [...html.matchAll(/(?:src|href)="((?:css|js)\/[^"]+)"/g)].map(m => m[1]);
-  assert.strictEqual(subs.length, 5, 'exactly 5 local subresources');
+  assert.strictEqual(subs.length, 6, 'exactly 6 local subresources');
   for (const s of subs) assert(s.endsWith('?v=' + C.VERSION), 'unversioned subresource: ' + s);
   assert(game.includes('window.MetroPhotos') && game.includes('MODE_PHOTO'), 'game.js references MetroPhotos + MODE_PHOTO');
   assert(game.includes("'level-thumb'") && game.includes("'photo'"), 'photo img classes used');
@@ -174,6 +181,15 @@ ok('braking stops without changing direction, and rain extends the stop', () => 
     assert(Math.abs(wet.speed) > Math.abs(dry.speed));
     for (let i = 0; i < 60; i++) C.stepCar(dry, { brake: true }, 1 / 60);
     assert.equal(dry.speed, 0);
+  }
+});
+ok('brake overrides throttle in both gears', () => {
+  for (const gear of ['D', 'R']) {
+    const car = C.makeCar(500, 620, 0, C.VEHICLES.find(v => v.id === 'gt'));
+    car.gear = gear;
+    for (let i = 0; i < 120; i++) C.stepCar(car, { gas: true, brake: true, nitro: true }, 1 / 60);
+    assert.equal(car.speed, 0);
+    assert.equal(car.x, 500);
   }
 });
 ok('a centred-looking truck still has to fit inside the bay', () => {

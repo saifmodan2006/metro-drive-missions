@@ -6,7 +6,13 @@ across three chapters, try the Daily Challenge, or explore the city in Free Roam
 
 [Play the live game](https://saifmodan2006.github.io/metro-drive-missions/) · [Development roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Share playtest feedback](https://github.com/saifmodan2006/metro-drive-missions/issues/new?template=playtest.md)
 
-![First Park mission showing the city, parking guidance, minimap, and dashboard](docs/gameplay.jpg)
+![First Park with the new overhead City Hatch and live keyboard feedback](docs/gameplay-v4.3.1.jpg)
+
+## What's new in v4.3.1
+
+- **Reliable controls.** WASD and arrow keys can overlap without cancelling each other. Braking takes priority over acceleration, and pausing clears held controls. On phones, keep the accelerator pressed while dragging the wheel.
+- **New cars in gameplay.** All six models have original, photoreal-style overhead sprites. The same art appears in the garage paint preview, with working brake lights, reverse lights, and headlight glow in play.
+- **A closer driving view.** The camera starts closer to the car. Press **C** to cycle through three distances. Use **G** or the dashboard gear button to switch between drive and reverse.
 
 ## What's new in v4.3.0
 
@@ -17,7 +23,7 @@ across three chapters, try the Daily Challenge, or explore the city in Free Roam
 
 ![Electric Tour city map showing three landmark pins, three chargers, and the route to Central Depot](docs/city-map.jpg)
 
-The garage pairs licensed real-car photographs with six original top-down cars. Preview your paint on the driving model and watch the body lean into turns. Rain extends braking distance, and reduced-motion settings tone down camera motion.
+The garage pairs licensed real-car photographs with six original top-down sprites. Preview your paint on the driving model and watch the body lean into turns. Rain extends braking distance, and reduced-motion settings tone down camera motion.
 
 ## Drive
 
@@ -61,6 +67,7 @@ Run the core tests with `node tests/core.test.js`. [GitHub Actions](https://gith
 | `js/core.js` | Driving, traffic, routing, mission data, and scoring |
 | `js/game.js` | Drawing, input, audio, saves, and screen wiring |
 | `js/car-art.js` and `js/photos.js` | Road textures, colour grading, and licensed menu photography |
+| `js/vehicle-sprites.js` | Embedded overhead vehicle art for offline play |
 | `tests/core.test.js` | Game logic and release checks |
 
 See the [contributing guide](CONTRIBUTING.md), [project skills](skills/), and

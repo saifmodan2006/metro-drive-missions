@@ -1,5 +1,10 @@
 # Photo credits
 
+The six overhead gameplay sprites in `js/vehicle-sprites.js` are original
+AI-generated vehicle designs created for this project. The game adds
+paint, shadows and responsive lighting in Canvas. The menu photographs
+listed below are separate Wikimedia Commons assets.
+
 Metro Drive Missions v4.1 uses real photographs in its menus. Every photo below is openly licensed (CC0 / CC BY / CC BY-SA — no NC or ND licenses), sourced from Wikimedia Commons, cropped/resized/compressed for the web, and embedded as a data URI in `js/photos.js` so the game works offline and from `file://` with no hotlinking. The same credits are shown in the game's Settings screen.
 
 Car and place names in the original photo titles belong to their respective owners; the game itself uses generic model names (City Hatch, Metro Sedan, …) and is not affiliated with or endorsed by any car manufacturer.

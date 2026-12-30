@@ -1,5 +1,13 @@
 # Changelog
 
+## v4.3.1
+
+- Track keyboard aliases and touch pointers independently. Clear held controls on pause, restart, and loss of focus.
+- Prioritize braking over throttle, improve low-speed steering response, and make the dashboard gear selector clickable.
+- Check red-light violations at the intersection entrance so departing from a spawn inside a junction carries no penalty.
+- Replace the player cars and garage paint previews with original overhead vehicle art, rendered with contact shadows and responsive lighting.
+- Start the driving camera closer and show live keyboard input in the desktop dashboard.
+
 ## v4.3.0
 
 - Add Electric Tour, a free-to-try Volt EV with battery use, regenerative braking, three chargers, and roadside recovery.

@@ -9,7 +9,7 @@
   const lerp = (a, b, t) => a + (b - a) * t;
   function angleDiff(a, b) { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; }
 
-  const VERSION = '4.3.0';
+  const VERSION = '4.3.1';
   const WORLD = { w: 2600, h: 1800 };
   // Road grid: vertical / horizontal road centre lines
   const ROADS_X = [260, 700, 1140, 1580, 2020, 2380];
@@ -101,8 +101,9 @@
   function stepCar(car, input, dt) {
     const v = car.veh;
     const dir = car.gear === 'R' ? -1 : 1;
-    const boosting = input.nitro && input.gas && dir > 0;
-    if (input.gas) car.speed += v.accel * (boosting ? 1.85 : 1) * dir * dt;
+    const throttle = input.gas && !input.brake;
+    const boosting = input.nitro && throttle && dir > 0;
+    if (throttle) car.speed += v.accel * (boosting ? 1.85 : 1) * dir * dt;
     if (input.brake) car.speed -= Math.sign(car.speed) * Math.min(Math.abs(car.speed), 380 * (car.gripMul || 1) * dt);
     // drag + rolling resistance
     car.speed -= car.speed * (input.hand ? 1.15 : 0.55) * dt;
@@ -110,7 +111,7 @@
     car.speed = clamp(car.speed, -v.maxSpeed * 0.42, v.maxSpeed * (boosting ? 1.28 : 1));
     const targetSteer = typeof input.steerAnalog === 'number' ? clamp(input.steerAnalog, -1, 1) : (input.left ? -1 : 0) + (input.right ? 1 : 0);
     car.steer = lerp(car.steer, targetSteer, clamp(dt * 9, 0, 1));
-    const speedFactor = clamp(Math.abs(car.speed) / 130, 0, 1) * (1 - clamp(Math.abs(car.speed) / (v.maxSpeed * 1.7), 0, 0.45));
+    const speedFactor = clamp(Math.abs(car.speed) / 102, 0, 1) * (1 - clamp(Math.abs(car.speed) / (v.maxSpeed * 1.7), 0, 0.45));
     const turn = car.steer * 2.15 * v.grip * (car.gripMul || 1) * speedFactor * Math.sign(car.speed || 1) * (input.hand ? 1.55 : 1);
     car.a += turn * dt;
     car.drift = lerp(car.drift, input.hand && Math.abs(car.speed) > 90 ? car.steer * 0.35 : 0, clamp(dt * 6, 0, 1));
@@ -227,6 +228,26 @@
     if (axis === 'ns') return cyc < 5 ? 'green' : cyc < 6 ? 'amber' : 'red';
     return cyc >= 6 && cyc < 11 ? 'green' : cyc >= 11 ? 'amber' : 'red';
   }
+  function crossedRedLight(from, to, time) {
+    const dx = to.x - from.x, dy = to.y - from.y;
+    if (dx === 0 && dy === 0) return false;
+    const axis = Math.abs(dx) >= Math.abs(dy) ? 'ew' : 'ns';
+    if (trafficLightState(time, axis) !== 'red') return false;
+    const horizontal = axis === 'ew';
+    const along = horizontal ? dx : dy;
+    const half = ROAD_W / 2;
+    const start = horizontal ? from.x : from.y;
+    const across = horizontal ? from.y : from.x;
+    const acrossDelta = horizontal ? dy : dx;
+    const entries = horizontal ? ROADS_X : ROADS_Y;
+    const streets = horizontal ? ROADS_Y : ROADS_X;
+    for (const road of entries) {
+      const line = road - Math.sign(along) * half;
+      const fraction = (line - start) / along;
+      if (fraction > 0 && fraction <= 1 && streets.some(street => Math.abs(across + acrossDelta * fraction - street) < half)) return true;
+    }
+    return false;
+  }
   function stepTraffic(cars, dt, player, nowSec) {
     const speeds = cars.map(c => {
       let sp = c.speed;
@@ -330,5 +351,5 @@
   function chapterOf(levelId) { return levelId <= 8 ? 1 : levelId <= 16 ? 2 : 3; }
   const MODE_LABEL = { parking: 'Parking', speed: 'Speed', drift: 'Drift', fuel: 'Fuel Saver', highway: 'Highway', vip: 'VIP Smooth', slalom: 'Slalom', delivery: 'Delivery', free: 'Free Roam' };
 
-  return { VERSION, clamp, dist, lerp, angleDiff, WORLD, ROADS_X, ROADS_Y, ROAD_W, PARKING_BAY, TOUR_PLACES, TOUR_REWARD, batteryStep, roadRoute, VEHICLES, PAINTS, LEVELS, makeCar, stepCar, circleRectHit, carRadius, collide, inZone, parkQuality, scoreMission, cityBlocks, coneField, makeTraffic, stepTraffic, seededRand, fuelBurn, driftEarned, comfortStep, applyUpgrades, MODE_LABEL, trafficLightState, nitroStep, xpLevel, ACHIEVEMENTS, dailyChallenge, chapterOf };
+  return { VERSION, clamp, dist, lerp, angleDiff, WORLD, ROADS_X, ROADS_Y, ROAD_W, PARKING_BAY, TOUR_PLACES, TOUR_REWARD, batteryStep, roadRoute, VEHICLES, PAINTS, LEVELS, makeCar, stepCar, circleRectHit, carRadius, collide, inZone, parkQuality, scoreMission, cityBlocks, coneField, makeTraffic, stepTraffic, seededRand, fuelBurn, driftEarned, comfortStep, applyUpgrades, MODE_LABEL, trafficLightState, crossedRedLight, nitroStep, xpLevel, ACHIEVEMENTS, dailyChallenge, chapterOf };
 });

@@ -34,6 +34,16 @@
   const totalStars = () => Object.values(save.stars).reduce((a, b) => a + b, 0);
   const currentVehicle = () => C.VEHICLES.find(v => v.id === save.vehicle) || C.VEHICLES[0];
   const P = window.MetroPhotos;
+  const vehicleImages = new Map();
+  const paintCache = new Map();
+  for (const [id, url] of Object.entries(window.MetroVehicleSprites || {})) {
+    const image = new Image();
+    image.addEventListener('load', () => {
+      if (!$('screen-garage').classList.contains('hidden')) drawShowroom();
+    });
+    image.src = url;
+    vehicleImages.set(id, image);
+  }
   const carArt = (el, veh) => { const n = $(el); if (n && P) n.innerHTML = P.img(veh.id, veh.name + ' — real photograph', 'photo'); };
   function applyPhotoBackdrops() {
     if (!P) return;
@@ -127,10 +137,13 @@
   let level = null, car = null, traffic = [], cones = [], skid = [], particles = [];
   let timeLeft = 0, checkpointIdx = 0, driftScore = 0, fuel = 100, comfort = 100, elapsed = 0, finished = false;
   let route = null;
-  let nitro = 60, nitroWasOn = false, shake = 0, redCooldown = 0, violations = 0;
+  let nitro = 60, nitroWasOn = false, shake = 0, violations = 0;
   let session = null; // {kind:'mission'|'free'|'daily', daily?, time, weather}
   let cam = { x: C.WORLD.w / 2, y: C.WORLD.h / 2, zoom: 1, baseZoom: 1 };
   const input = { gas: false, brake: false, left: false, right: false, hand: false, nitro: false, steerAnalog: null };
+  const inputSources = new Map();
+  const inputIndicators = [...document.querySelectorAll('[data-drive]')];
+  let wheelPointer = null;
   let toastTimer = null, achTimer = null;
   function toast(msg, ms) {
     const t = $('toast'); t.textContent = msg; t.classList.add('show');
@@ -191,7 +204,8 @@
   }
 
   function startSession(lv, kind, daily) {
-    level = lv; finished = false; elapsed = 0; violations = 0; redCooldown = 0; simAccumulator = 0;
+    clearControls();
+    level = lv; finished = false; elapsed = 0; violations = 0; simAccumulator = 0;
     session = { kind: kind || 'mission', daily: daily || null,
       time: daily?.mod.time || lv.timeOfDay, weather: daily?.mod.weather || lv.weather,
       roamStart: save.stats.roamMeters, roamCoins: 0, waypoint: null, charge: 0, charging: null, tourCoins: 0 };
@@ -208,9 +222,10 @@
     timeLeft = lv.time; checkpointIdx = 0; driftScore = 0; nitro = 60;
     shake = 0; nitroWasOn = false;
     fuel = lv.fuel || 100; comfort = 100;
-    cam.x = car.x; cam.y = car.y; cam.baseZoom = 1; cam.zoom = 1;
+    cam.x = car.x; cam.y = car.y; cam.baseZoom = 1.35; cam.zoom = 1.35;
     state = 'playing'; pendingAchievements = [];
     showScreen(null); $('hud').classList.remove('hidden');
+    canvas.focus({ preventScroll: true });
     $('hud-mode').textContent = isFree() ? lv.name : (kind === 'daily' ? 'Daily · ' + daily.mod.name + ' · ' : '') + C.MODE_LABEL[lv.type] + ' · ' + lv.name;
     $('btn-map').classList.toggle('hidden', !isFree());
     $('btn-pause-map').classList.toggle('hidden', !isFree());
@@ -336,11 +351,10 @@
     elapsed += dt;
     const signalTime = elapsed + 6;
     if (!isFree()) timeLeft -= dt;
-    redCooldown = Math.max(0, redCooldown - dt);
     shake = Math.max(0, shake - dt * 26);
 
     // nitro
-    const wantNitro = !isTour() && input.nitro && nitro > 1;
+    const wantNitro = !isTour() && input.nitro && !input.brake && nitro > 1;
     if (wantNitro && !nitroWasOn && input.gas) { save.stats.nitroUses++; checkMetaAchievements(); }
     nitroWasOn = wantNitro;
     nitro = C.nitroStep(nitro, { nitro: wantNitro, gas: input.gas }, car, dt);
@@ -392,17 +406,9 @@
       session.waypoint = null;
     }
 
-    // red-light violation: crossing a junction centre against the light
-    if (!isFree() && Math.abs(car.speed) > 70 && redCooldown <= 0) {
-      for (const jx of C.ROADS_X) for (const jy of C.ROADS_Y) {
-        if (Math.abs(car.x - jx) < 46 && Math.abs(car.y - jy) < 46) {
-          const axis = Math.abs(Math.sin(car.a)) > 0.7 ? 'ns' : 'ew';
-          if (C.trafficLightState(signalTime, axis) === 'red') {
-            violations++; timeLeft -= 3; redCooldown = 4; sfx.redlight();
-            toast('Red light! −3s', 1400);
-          }
-        }
-      }
+    if (!isFree() && C.crossedRedLight({ x: prevX, y: prevY }, car, signalTime)) {
+      violations++; timeLeft -= 3; sfx.redlight();
+      toast('Red light! −3s', 1400);
     }
 
     // skid, smoke, spray, nitro flame
@@ -483,7 +489,12 @@
     $('hud-damage').style.width = car.damage + '%';
     $('hud-nitro').style.width = nitro + '%';
     document.querySelector('.nitro-wrap').classList.toggle('full', nitro > 92);
-    const gear = $('hud-gear'); gear.textContent = car.gear; gear.className = 'gear' + (car.gear === 'R' ? ' reverse' : '');
+    const gear = $('hud-gear');
+    if (gear.textContent !== car.gear) {
+      gear.textContent = car.gear;
+      gear.classList.toggle('reverse', car.gear === 'R');
+      gear.setAttribute('aria-label', car.gear === 'R' ? 'Reverse gear. Switch to drive' : 'Drive gear. Switch to reverse');
+    }
     $('touch-gear').textContent = car.gear === 'D' ? 'R' : 'D';
     let pct = 0, label = '';
     if (isTour()) {
@@ -534,6 +545,56 @@
     gt: { glass: [-0.22, 0.43, 0.23], taper: [0.21, 0.10], axles: [-0.31, 0.30] },
   };
 
+  function paintedVehicle(model, paint) {
+    const source = vehicleImages.get(model);
+    if (!source?.naturalWidth) return null;
+    const cacheKey = model + paint;
+    if (paintCache.has(cacheKey)) return paintCache.get(cacheKey);
+    const image = document.createElement('canvas');
+    image.width = source.naturalWidth; image.height = source.naturalHeight;
+    const g = image.getContext('2d', { willReadFrequently: true });
+    g.drawImage(source, 0, 0);
+    const pixels = g.getImageData(0, 0, image.width, image.height);
+    const rgb = paint.slice(1).match(/../g).map(channel => parseInt(channel, 16));
+    const rgba = pixels.data;
+    for (let i = 0; i < rgba.length; i += 4) {
+      if (rgba[i + 3] === 0) continue;
+      const r = rgba[i], green = rgba[i + 1], b = rgba[i + 2];
+      const light = r * 0.21 + green * 0.72 + b * 0.07;
+      // Blue studio paint supplies the mask. Preserve dark glass, red lamps
+      // and white reflections while carrying the source shading into the paint.
+      const mask = C.clamp((b - r - 4) / 20, 0, 1) * C.clamp((light - 18) / 31, 0, 1);
+      const shade = C.clamp(light / 93, 0, 1);
+      const highlight = C.clamp((light - 93) / 190, 0, 0.72);
+      for (let channel = 0; channel < 3; channel++) {
+        const lit = C.lerp(rgb[channel] * shade, 255, highlight);
+        rgba[i + channel] = C.lerp(rgba[i + channel], lit, mask);
+      }
+    }
+    g.putImageData(pixels, 0, 0);
+    paintCache.set(cacheKey, image);
+    return image;
+  }
+
+  function drawPaintedBody(g, image, w, h, opts) {
+    const width = w * 1.115;
+    g.drawImage(image, -width / 2, -h / 2, width, h);
+    if (opts.brake || opts.night || opts.reverse) {
+      const glow = (x, y, rgb, radius) => {
+        const light = g.createRadialGradient(x, y, 0, x, y, radius);
+        light.addColorStop(0, 'rgba(' + rgb + ',.8)');
+        light.addColorStop(0.32, 'rgba(' + rgb + ',.38)');
+        light.addColorStop(1, 'rgba(' + rgb + ',0)');
+        g.fillStyle = light; g.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+      };
+      for (const side of [-1, 1]) {
+        if (opts.night) glow(side * w * 0.32, -h * 0.40, '228,242,255', 8);
+        if (opts.brake) glow(side * w * 0.33, h * 0.40, '255,45,45', 9);
+        if (opts.reverse) glow(side * w * 0.16, h * 0.43, '235,246,255', 5);
+      }
+    }
+  }
+
   function drawCarShape(g, x, y, a, w, h, body, accent, opts) {
     opts = opts || {};
     g.save(); g.translate(x, y); g.rotate(a + Math.PI / 2);
@@ -541,6 +602,7 @@
     const [glassStart, glassLength, roofDepth] = profile.glass;
     const [nose, tail] = profile.taper.map(value => value * w);
     const halfW = w / 2, halfH = h / 2;
+    const sprite = opts.model ? paintedVehicle(opts.model, body) : null;
     const outline = () => {
       g.beginPath(); g.moveTo(-halfW + nose, -halfH);
       g.lineTo(halfW - nose, -halfH); g.quadraticCurveTo(halfW, -halfH, halfW, -halfH + 12);
@@ -558,7 +620,13 @@
         g.beginPath(); g.moveTo(sx, -h / 2); g.lineTo(sx - 34, -h / 2 - 190); g.lineTo(sx + 34, -h / 2 - 190); g.closePath(); g.fill();
       }
     }
-    if (save.settings.quality) { g.fillStyle = 'rgba(0,0,0,.30)'; roundRect(g, -w / 2 + 4, -h / 2 + 6, w, h, 10); g.fill(); }
+    if (sprite) {
+      g.save(); g.translate(2, 3);
+      g.scale(w * 0.65, h * 0.61);
+      const shadow = g.createRadialGradient(0, 0, 0.46, 0, 0, 1);
+      shadow.addColorStop(0, 'rgba(5,8,14,.7)'); shadow.addColorStop(1, 'rgba(5,8,14,0)');
+      g.fillStyle = shadow; g.fillRect(-1, -1, 2, 2); g.restore();
+    } else if (save.settings.quality) { g.fillStyle = 'rgba(0,0,0,.30)'; roundRect(g, -w / 2 + 4, -h / 2 + 6, w, h, 10); g.fill(); }
     // wheels (front pair steers, all spin)
     const wheel = (wx, wy, steer) => {
       g.save(); g.translate(wx, wy); g.rotate(steer || 0);
@@ -570,9 +638,15 @@
       g.restore();
     };
     const steerA = (opts.steer || 0) * 0.42;
-    wheel(-halfW, h * profile.axles[0], steerA); wheel(halfW, h * profile.axles[0], steerA);
-    wheel(-halfW, h * profile.axles[1], 0); wheel(halfW, h * profile.axles[1], 0);
+    const axleWidth = sprite ? halfW - 2 : halfW;
+    wheel(-axleWidth, h * profile.axles[0], steerA); wheel(axleWidth, h * profile.axles[0], steerA);
+    wheel(-axleWidth, h * profile.axles[1], 0); wheel(axleWidth, h * profile.axles[1], 0);
     g.translate(opts.roll || 0, opts.pitch || 0);
+    if (sprite) {
+      drawPaintedBody(g, sprite, w, h, opts);
+      g.restore();
+      return;
+    }
     // body with gradient shading
     const bg = g.createLinearGradient(-w / 2, 0, w / 2, 0);
     bg.addColorStop(0, shade(body, 0.72)); bg.addColorStop(0.32, shade(body, 1.14));
@@ -636,7 +710,7 @@
     g.restore();
   }
   const playerOpts = () => ({
-    steer: car.steer, spin: car.wheelSpin || 0, brake: input.brake, reverse: car.gear === 'R' && input.gas,
+    steer: car.steer, spin: car.wheelSpin || 0, brake: input.brake, reverse: car.gear === 'R',
     indicator: Math.abs(car.steer) > 0.35 ? Math.sign(car.steer) : 0,
     night: envTime() !== 'day', player: true, model: car.veh.id,
     roll: reducedMotion.matches ? 0 : car.roll,
@@ -751,9 +825,9 @@
     for (const y of C.ROADS_Y) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(C.WORLD.w, y); ctx.stroke(); }
     ctx.setLineDash([]);
     // crossings + stop lines + traffic lights
-    ctx.fillStyle = 'rgba(255,255,255,.5)';
     for (const x of C.ROADS_X) for (const y of C.ROADS_Y) {
       if (!visible(x - 110, y - 110, 220, 220)) continue;
+      ctx.fillStyle = 'rgba(255,255,255,.5)';
       for (let i = -2; i <= 2; i++) {
         ctx.fillRect(x + i * 26 - 8, y - C.ROAD_W / 2 - 28, 16, 18);
         ctx.fillRect(x + i * 26 - 8, y + C.ROAD_W / 2 + 10, 16, 18);
@@ -967,6 +1041,7 @@
 
   function resumeDrive() {
     state = 'playing'; showScreen(null); $('hud').classList.remove('hidden');
+    canvas.focus({ preventScroll: true });
   }
 
   /* ---------- loop ---------- */
@@ -1268,73 +1343,130 @@
   }
   function pauseGame() {
     if (state === 'playing') {
+      clearControls();
       if (engineGain) engineGain.gain.value = 0; if (roadGain) roadGain.gain.value = 0;
       $('pause-sub').textContent = isFree() ? level.name + ' · ' + Math.round(save.stats.roamMeters - session.roamStart) + ' m driven' :
         level.name + ' · ' + C.MODE_LABEL[level.type] + ' · ' + fmtTime(timeLeft) + ' left';
       $('btn-pause-restart').textContent = isFree() ? 'Restart drive' : 'Restart mission';
       $('btn-quit').textContent = isFree() ? 'Finish drive' : 'Quit to mission map';
       showScreen('pause');
+      $('btn-resume').focus({ preventScroll: true });
     }
   }
   function cycleCamera() {
-    cam.baseZoom = cam.baseZoom >= 1.25 ? 0.8 : cam.baseZoom + 0.22;
+    cam.baseZoom = cam.baseZoom >= 1.6 ? 0.95 : cam.baseZoom >= 1.35 ? 1.65 : 1.35;
     toast('Camera zoom ' + cam.baseZoom.toFixed(2) + '×', 800);
   }
-  function toggleGear() { if (car && Math.abs(car.speed) < 60) { car.gear = car.gear === 'D' ? 'R' : 'D'; beep(520, 0.07, 'triangle', 0.09); } else if (car) toast('Slow down to change gear', 900); }
+  function toggleGear() {
+    if (state !== 'playing' || !car) return;
+    if (Math.abs(car.speed) >= 60) return toast('Slow down to change gear', 900);
+    car.gear = car.gear === 'D' ? 'R' : 'D';
+    toast(car.gear === 'R' ? 'Reverse · Use the accelerator' : 'Drive', 950);
+    beep(520, 0.07, 'triangle', 0.09);
+  }
   $('hud-gear').addEventListener('click', toggleGear);
   $('touch-gear').addEventListener('click', toggleGear);
 
   const KEYMAP = { ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'hand', ShiftLeft: 'nitro', ShiftRight: 'nitro' };
+  const FALLBACK_KEYS = { w: 'KeyW', a: 'KeyA', s: 'KeyS', d: 'KeyD', g: 'KeyG', h: 'KeyH', c: 'KeyC', m: 'KeyM', p: 'KeyP', r: 'KeyR', Shift: 'ShiftLeft', ' ': 'Space' };
+  const keyCode = e => e.code && e.code !== 'Unidentified' ? e.code : FALLBACK_KEYS[e.key.toLowerCase()] || FALLBACK_KEYS[e.key] || e.key;
+
+  function syncControls() {
+    const active = new Set(inputSources.values());
+    for (const control of ['gas', 'brake', 'left', 'right', 'hand', 'nitro']) input[control] = active.has(control);
+    for (const key of inputIndicators) key.classList.toggle('active', input[key.dataset.drive]);
+  }
+  function clearControls() {
+    inputSources.clear();
+    syncControls();
+    resetWheel();
+    document.querySelectorAll('.touch-btn.pressed').forEach(btn => btn.classList.remove('pressed'));
+  }
+
   window.addEventListener('keydown', (e) => {
-    if (KEYMAP[e.code] && state === 'playing') { input[KEYMAP[e.code]] = true; e.preventDefault(); }
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const code = keyCode(e);
+    const control = KEYMAP[code];
+    if (control && state === 'playing') {
+      e.preventDefault();
+      if (!e.repeat) {
+        inputSources.set(code, control);
+        syncControls();
+      }
+      return;
+    }
     if (e.repeat) return;
-    if (e.code === 'KeyG' && state === 'playing') toggleGear();
-    if (e.code === 'KeyH' && state === 'playing') horn();
-    if (e.code === 'KeyC' && state === 'playing') cycleCamera();
-    if (e.code === 'KeyM' && isFree()) {
+    if (code === 'KeyG' && state === 'playing') toggleGear();
+    if (code === 'KeyH' && state === 'playing') horn();
+    if (code === 'KeyC' && state === 'playing') cycleCamera();
+    if (code === 'KeyM' && isFree()) {
       if (!$('screen-city-map').classList.contains('hidden')) resumeDrive();
       else openCityMap();
     }
-    if (e.code === 'KeyP' || e.code === 'Escape') { if (state === 'playing') pauseGame(); else if (state === 'paused') resumeDrive(); }
-    if (e.code === 'KeyR' && level && (state === 'playing' || state === 'paused' || state === 'result')) restartCurrent();
+    if (code === 'KeyP' || code === 'Escape') {
+      if (state === 'playing') pauseGame();
+      else if (state === 'paused') resumeDrive();
+    }
+    if (code === 'KeyR' && level && ['playing', 'paused', 'result'].includes(state)) restartCurrent();
   });
-  window.addEventListener('keyup', (e) => { if (KEYMAP[e.code]) input[KEYMAP[e.code]] = false; });
+  window.addEventListener('keyup', (e) => {
+    if (inputSources.delete(keyCode(e))) syncControls();
+  });
+
   document.querySelectorAll('.touch-btn[data-k]').forEach(btn => {
-    const k = btn.dataset.k;
-    const on = (e) => { e.preventDefault(); ensureAudio(); input[k] = true; btn.classList.add('pressed'); };
-    const off = (e) => { e.preventDefault(); input[k] = false; btn.classList.remove('pressed'); };
-    btn.addEventListener('pointerdown', on);
-    btn.addEventListener('pointerup', off); btn.addEventListener('pointercancel', off); btn.addEventListener('pointerleave', off);
+    btn.addEventListener('pointerdown', e => {
+      if (state !== 'playing' || e.button !== 0) return;
+      e.preventDefault(); ensureAudio();
+      btn.setPointerCapture(e.pointerId);
+      inputSources.set(e.pointerId, btn.dataset.k);
+      btn.classList.add('pressed');
+      syncControls();
+    });
+    const release = e => {
+      if (!inputSources.delete(e.pointerId)) return;
+      btn.classList.toggle('pressed', [...inputSources].some(([id, control]) => typeof id === 'number' && control === btn.dataset.k));
+      syncControls();
+    };
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(event, release);
     btn.addEventListener('contextmenu', e => e.preventDefault());
   });
-  /* steering wheel: drag around centre -> analog steer, springs back on release */
-  (function initWheel() {
-    const wheel = $('steer-wheel'); if (!wheel) return;
-    let dragging = false;
-    const setFromEvent = (e) => {
-      const r = wheel.getBoundingClientRect();
-      const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-      let ang = Math.atan2(dx, -dy); // 0 = up
-      ang = C.clamp(ang, -2.2, 2.2);
-      input.steerAnalog = C.clamp(ang / 1.5, -1, 1);
-      wheel.querySelector('svg').style.transform = 'rotate(' + (ang * 180 / Math.PI) + 'deg)';
-      wheel.setAttribute('aria-valuenow', Math.round(input.steerAnalog * 100));
-    };
-    wheel.addEventListener('pointerdown', (e) => { dragging = true; ensureAudio(); wheel.setPointerCapture(e.pointerId); setFromEvent(e); e.preventDefault(); });
-    wheel.addEventListener('pointermove', (e) => { if (dragging) setFromEvent(e); });
-    const release = () => {
-      dragging = false; input.steerAnalog = null;
-      wheel.querySelector('svg').style.transform = 'rotate(0deg)';
-      wheel.setAttribute('aria-valuenow', '0');
-    };
-    wheel.addEventListener('pointerup', release); wheel.addEventListener('pointercancel', release);
-    wheel.addEventListener('lostpointercapture', release);
-    window.addEventListener('blur', release);
-    wheel.addEventListener('contextmenu', e => e.preventDefault());
-  })();
+
+  const wheel = $('steer-wheel');
+  const wheelArt = wheel.querySelector('svg');
+  let wheelAngle = 0, lastPointerAngle = 0;
+  function pointerAngle(e) {
+    const r = wheel.getBoundingClientRect();
+    return Math.atan2(e.clientX - r.left - r.width / 2, r.top + r.height / 2 - e.clientY);
+  }
+  function resetWheel() {
+    wheelPointer = null;
+    wheelAngle = 0;
+    input.steerAnalog = null;
+    wheelArt.style.transform = '';
+    wheel.setAttribute('aria-valuenow', '0');
+  }
+  wheel.addEventListener('pointerdown', (e) => {
+    if (state !== 'playing' || wheelPointer !== null || e.button !== 0) return;
+    e.preventDefault(); ensureAudio();
+    wheelPointer = e.pointerId;
+    lastPointerAngle = pointerAngle(e);
+    wheel.setPointerCapture(e.pointerId);
+  });
+  wheel.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== wheelPointer) return;
+    const angle = pointerAngle(e);
+    wheelAngle = C.clamp(wheelAngle + C.angleDiff(angle, lastPointerAngle), -1.5, 1.5);
+    lastPointerAngle = angle;
+    input.steerAnalog = wheelAngle / 1.5;
+    wheelArt.style.transform = 'rotate(' + (wheelAngle * 180 / Math.PI) + 'deg)';
+    wheel.setAttribute('aria-valuenow', Math.round(input.steerAnalog * 100));
+  });
+  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    wheel.addEventListener(event, e => { if (e.pointerId === wheelPointer) resetWheel(); });
+  }
+  wheel.addEventListener('contextmenu', e => e.preventDefault());
   function releaseControls() {
-    for (const key of Object.keys(input)) input[key] = key === 'steerAnalog' ? null : false;
-    document.querySelectorAll('.touch-btn.pressed').forEach(btn => btn.classList.remove('pressed'));
+    clearControls();
     pauseGame();
   }
   window.addEventListener('blur', releaseControls);

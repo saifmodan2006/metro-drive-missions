@@ -9,7 +9,7 @@
   const lerp = (a, b, t) => a + (b - a) * t;
   function angleDiff(a, b) { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; }
 
-  const VERSION = '4.0.1';
+  const VERSION = '4.1.0';
   const WORLD = { w: 2600, h: 1800 };
   // Road grid: vertical / horizontal road centre lines
   const ROADS_X = [260, 700, 1140, 1580, 2020, 2380];

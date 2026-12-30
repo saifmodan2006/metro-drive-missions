@@ -516,3 +516,49 @@ kbd{background:#26292e;border-color:#3a3f47}
   .wallet.small{padding:6px 10px;font-size:13px;gap:6px}
   .back{padding-left:10px;padding-right:10px}
 }
+
+/* ================= v4.1 photo cohesion polish =================
+   One grade + one overlay treatment across every photo slot so the
+   different source snapshots read as a single designed set. Photos
+   were also re-cropped tighter (plates/clutter out of frame). */
+.photo,.level-thumb{filter:saturate(1.12) contrast(1.07) brightness(.98)}
+.car-stage,.vehicle-art,.level-media{position:relative;overflow:hidden}
+.car-stage::after,.vehicle-art::after,.level-media::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(180deg,rgba(5,6,8,.10),transparent 34%,transparent 62%,rgba(5,6,8,.42));
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.06),inset 0 -42px 54px -30px rgba(0,0,0,.65)}
+.car-stage img{object-position:50% 42%}
+#hero-car-art{aspect-ratio:1.92}
+#showroom-car-art{aspect-ratio:16/10}
+.vehicle-art{aspect-ratio:16/10;flex:none}
+.vehicle-art img{object-position:50% 45%}
+.mode-card{background-position:center 38%!important}
+.mode-card,.mode-card.primary-card{background-image:linear-gradient(180deg,rgba(0,0,0,.02) 26%,rgba(0,0,0,.74)),var(--card-photo)}
+/* garage: matched cards, aligned name/stats/price, clear selected */
+#vehicle-list{align-items:stretch}
+.vehicle{display:flex;flex-direction:column;height:100%}
+.vehicle>div:nth-child(2){display:flex;flex-direction:column;flex:1}
+.vehicle h3{font-size:17px}
+.vehicle .stats{margin-top:auto;padding-top:8px}
+.vehicle .btn{width:100%;min-height:48px;margin-top:10px}
+.vehicle.selected{border-color:var(--yellow);box-shadow:0 0 0 1px var(--yellow)}
+.vehicle.selected .vehicle-art::before{content:"SELECTED";position:absolute;z-index:2;top:10px;left:10px;
+  background:var(--yellow);color:#111;font-size:10.5px;font-weight:800;letter-spacing:.12em;
+  padding:4px 9px;border-radius:999px}
+/* mission cards: compact horizontal, thumbnail + content balanced */
+#level-grid{grid-template-columns:repeat(auto-fill,minmax(272px,1fr));gap:12px}
+.level-card{display:flex;flex-direction:row;align-items:stretch;text-align:left;min-height:0}
+.level-media{flex:0 0 122px;min-height:104px}
+.level-thumb{width:100%;height:100%;object-fit:cover;object-position:50% 42%;display:block}
+.level-body{flex:1;min-width:0;padding:11px 13px 12px;display:flex;flex-direction:column;align-items:flex-start}
+.level-body .mode-chip{margin-top:6px}
+.level-stars{margin-top:auto;padding-top:6px}
+.level-card:disabled{opacity:1}
+.level-card:disabled .level-thumb{filter:saturate(.35) contrast(1.02) brightness(.72)}
+.level-card:disabled .level-body{opacity:.62}
+.level-media .lock{position:absolute;z-index:2;right:8px;bottom:8px;width:20px;height:20px;fill:#fff;
+  filter:drop-shadow(0 1px 5px rgba(0,0,0,.85))}
+@media (max-width:680px){
+  #hero-car-art{aspect-ratio:16/10}
+  #level-grid{grid-template-columns:1fr}
+  .level-media{flex-basis:112px}
+}

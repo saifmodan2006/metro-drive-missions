@@ -36,9 +36,9 @@
   function applyPhotoBackdrops() {
     if (!P) return;
     const home = $('screen-home'), splash = $('splash');
-    const bg = 'linear-gradient(180deg,rgba(5,6,8,.58),rgba(5,6,8,.82) 78%),url(' + P.PHOTOS.city + ')';
-    if (home) { home.style.backgroundImage = bg; home.style.backgroundSize = 'cover'; home.style.backgroundPosition = 'center'; }
-    if (splash) { splash.style.backgroundImage = bg; splash.style.backgroundSize = 'cover'; splash.style.backgroundPosition = 'center'; }
+    const bg = 'linear-gradient(180deg,rgba(5,6,8,.26),rgba(5,6,8,.48) 62%,rgba(5,6,8,.76)),url(' + P.PHOTOS.city + ')';
+    if (home) { home.style.backgroundImage = bg; home.style.backgroundSize = 'cover'; home.style.backgroundPosition = 'center 34%'; }
+    if (splash) { splash.style.backgroundImage = bg; splash.style.backgroundSize = 'cover'; splash.style.backgroundPosition = 'center 34%'; }
     const cards = { 'btn-play': 'city', 'btn-free': 'sedan', 'btn-daily': 'gt', 'btn-garage': 'coupe' };
     for (const [id, photo] of Object.entries(cards)) { const b = $(id); if (b) b.style.setProperty('--card-photo', 'url(' + P.PHOTOS[photo] + ')'); }
     const credits = $('credits-list');
@@ -836,11 +836,12 @@
         btn.className = 'level-card'; btn.disabled = locked;
         const stars = save.stars[lv.id] || 0;
         const best = save.bestTimes[lv.id];
-        btn.innerHTML = (P ? P.img(P.MODE_PHOTO[lv.type] || 'city', '', 'level-thumb') : '') + '<div class="level-body"><div class="level-num">MISSION ' + lv.id + '</div><div class="level-name">' + lv.name + '</div>' +
+        btn.innerHTML = '<div class="level-media">' + (P ? P.img(P.MODE_PHOTO[lv.type] || 'city', '', 'level-thumb') : '') +
+          (locked ? '<svg class="lock" viewBox="0 0 24 24"><path d="M6 11V8a6 6 0 1 1 12 0v3h2v10H4V11h2zm2 0h8V8a4 4 0 1 0-8 0v3z"/></svg>' : '') + '</div><div class="level-body"><div class="level-num">MISSION ' + lv.id + '</div><div class="level-name">' + lv.name + '</div>' +
           '<span class="mode-chip mode-' + lv.type + '">' + C.MODE_LABEL[lv.type] + '</span>' +
           '<div class="level-stars">' + [1, 2, 3].map(i => '<span class="' + (i <= stars ? 'on' : '') + '">★</span>').join('') + '</div>' +
           (best ? '<div class="best-time">Best ' + best.toFixed(1) + 's</div>' : '') +
-          (locked ? '<svg class="lock" viewBox="0 0 24 24"><path d="M6 11V8a6 6 0 1 1 12 0v3h2v10H4V11h2zm2 0h8V8a4 4 0 1 0-8 0v3z"/></svg>' : '') + '</div>';
+          '</div>';
         btn.addEventListener('click', () => { ensureAudio(); sfx.click(); openBrief(lv); });
         grid.appendChild(btn);
       });

@@ -108,7 +108,7 @@ ok('v2: xp levels, achievements, daily challenge deterministic', () => {
   assert.deepStrictEqual(d1,d2);
   assert(d1.levelId>=1 && d1.levelId<=24 && d1.mod.bonus>0);
   assert.strictEqual(C.chapterOf(1),1); assert.strictEqual(C.chapterOf(24),3);
-  assert.strictEqual(C.VERSION,'4.0.1');
+  assert.strictEqual(C.VERSION,'4.1.0');
   assert.strictEqual(C.VEHICLES.length,6);
 });
 ok('v4: real licensed photos embedded with credits', () => {
@@ -138,7 +138,7 @@ ok('v4: real licensed photos embedded with credits', () => {
   assert.strictEqual(typeof R.grade, 'function');
 });
 
-ok('v4.0.1: cache-busted subresources, photos wired, no emoji UI', () => {
+ok('v4.1: cache-busted subresources, photos wired, no emoji UI', () => {
   const fs = require('fs');
   const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
   const game = fs.readFileSync(__dirname + '/../js/game.js', 'utf8');
@@ -149,6 +149,12 @@ ok('v4.0.1: cache-busted subresources, photos wired, no emoji UI', () => {
   for (const s of subs) assert(s.endsWith('?v=' + C.VERSION), 'unversioned subresource: ' + s);
   assert(game.includes('window.MetroPhotos') && game.includes('MODE_PHOTO'), 'game.js references MetroPhotos + MODE_PHOTO');
   assert(game.includes("'level-thumb'") && game.includes("'photo'"), 'photo img classes used');
+  assert(game.includes('level-media'), 'mission thumbnail wrapped for overlay/lock');
+  assert(game.includes('rgba(5,6,8,.26)'), 'home backdrop overlay lightened');
+  const css = fs.readFileSync(__dirname + '/../css/style.css', 'utf8');
+  assert(css.includes('saturate(1.12) contrast(1.07)'), 'shared photo grade');
+  assert(css.includes('.level-media::after') && css.includes('.vehicle.selected .vehicle-art::before'), 'photo overlays + selected badge');
+  assert(css.includes('brightness(.72)'), 'locked thumbnail recognisable, not blacked out');
   // No emoji in UI strings; allow typographic symbols only (star, middot, arrows, check, multiplication)
   const allowed = new Set(['\u2605','\u00b7','\u2190','\u2191','\u2193','\u2713','\u00d7','\u2014','\u2013','\u2026']);
   for (const [name, src] of [['index.html', html], ['game.js', game]])

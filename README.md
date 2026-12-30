@@ -1,8 +1,8 @@
-# Metro Drive Missions v4.0.1
+# Metro Drive Missions v4.1.0
 
 **Short city missions. Clean driving wins. Free, open source, no ads.**
 
-![Metro Drive Missions v4.0.1 preview — real car photography over a city street at night](docs/preview.svg)
+![Metro Drive Missions v4.1.0 preview — real car photography over a city street at night](docs/preview.svg)
 
 A mission-based city driving game that runs in any browser: park in tight
 bays, sprint checkpoint to checkpoint, drift corners, save fuel, weave
@@ -19,8 +19,11 @@ real photography: [`docs/design-notes.md`](docs/design-notes.md).
 Photo licenses and attribution: [`docs/credits.md`](docs/credits.md).*
 
 
-> **v4.0.1 patch:** every CSS/JS subresource in `index.html` now carries a
-> `?v=4.0.1` cache-busting query. GitHub Pages/browsers had cached the v3
+> **v4.1.0 polish:** photos re-cropped tighter (license plates and
+> parking-lot clutter out of frame), one shared colour grade + gradient
+> overlay across hero/showroom/cards, lighter city-night home backdrop,
+> compact horizontal mission cards, matched garage cards. Every CSS/JS
+> subresource carries a `?v=4.1.0` cache-busting query. GitHub Pages/browsers had cached the v3
 > `game.js`/`style.css` under the new v4 HTML, so real photos never rendered
 > for returning visitors. **Release rule: bump the `?v=` query on every
 > subresource with every release.**

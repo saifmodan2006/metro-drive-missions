@@ -1,5 +1,22 @@
 # Changelog
 
+## v4.1.0 — 2026-12-30
+- Photo cohesion polish after live visual check: all 6 car photos
+  re-cropped tighter to a uniform 16:10 (license plates, background
+  cars and parking-lot clutter out of frame where feasible; credits
+  updated, licenses unchanged) with one shared colour grade, plus a
+  consistent CSS grade (saturate/contrast) and bottom-gradient/vignette
+  overlay on hero, showroom, garage cards and mission thumbnails so
+  the snapshots read as one designed set.
+- Home backdrop overlay lightened so the city-at-night photo actually
+  reads as a city; hero stage widened to a tighter crop on the car.
+- Mission cards rebuilt compact and horizontal (thumbnail left,
+  content right, no tall empty dark half); locked cards dimmed but
+  the photo stays recognisable, lock badge on the thumbnail.
+- Garage cards matched: fixed 16:10 image height, aligned
+  name/stats/price, full-width action button, SELECTED badge.
+- Cache-bust `?v=4.1.0` on all subresources; tests updated.
+
 ## v4.0.1 — 2026-12-30
 - Fix: real photos not rendering for returning visitors. GitHub Pages /
   browser cache served v3 `js/game.js` + `css/style.css` under the new v4

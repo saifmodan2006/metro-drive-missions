@@ -1,8 +1,8 @@
-# Metro Drive Missions v3
+# Metro Drive Missions v4
 
 **Short city missions. Clean driving wins. Free, open source, no ads.**
 
-![Metro Drive Missions v3 preview — Apex GT on a dark studio stage](docs/preview.svg)
+![Metro Drive Missions v4 preview — real car photography over a city street at night](docs/preview.svg)
 
 A mission-based city driving game that runs in any browser: park in tight
 bays, sprint checkpoint to checkpoint, drift corners, save fuel, weave
@@ -13,10 +13,10 @@ day/dusk/night and rain. Earn coins, stars and XP, unlock 6 cars, paint
 them, upgrade them, chase 12 achievements and best times. No install, no
 account, no ads, no timers. Your progress never leaves your browser.
 
-*Genre research and how this original game relates to well-known mission
-driving games: [`docs/research.md`](docs/research.md). The v3 UI audit —
-what was weak, which design principles were taken, what changed per
-screen: [`docs/design-notes.md`](docs/design-notes.md).*
+*Genre research: [`docs/research.md`](docs/research.md). Design audit,
+including why the v3 illustrated look failed and how v4 rebuilt around
+real photography: [`docs/design-notes.md`](docs/design-notes.md).
+Photo licenses and attribution: [`docs/credits.md`](docs/credits.md).*
 
 ## Play
 
@@ -32,36 +32,35 @@ python3 -m http.server 8000
 
 No build step, no dependencies, works from `file://` and offline.
 
-## What's new in v3 — the design overhaul
+## What's new in v4 — real photography, quieter UI
 
-v2 played well but looked flat: a top-down toy car as the hero, uniform
-navy panels, and a HUD that crowded small phones. v3 rebuilds the
-presentation around how real driving games present cars:
+v3's illustrated cars still looked like illustrations — detailed, but
+flat, wrapped in italic gradient type and glass panels. v4 replaces
+that whole presentation:
 
-- **Realistic SVG cars, zero image assets** (`js/car-art.js`): all 6
-  models — City Hatch, Metro Sedan, Drift Coupe, Cargo Truck, Volt EV,
-  Apex GT — as original side-profile illustrations with their own
-  silhouette, glasshouse, pillars, grille, lights and detailed wheels
-  (tyre tread, brake disc, caliper, five-spoke rims). Paint is a
-  parameter: your chosen colour of 12 recolours the car everywhere it
-  appears, with derived light/dark shades, sheen and glass glints.
-- **Studio car stages**: Home, Garage showroom, Briefing and Results
-  show your car on a dark studio backdrop with glow, contact shadow and
-  floor reflection — the garage is a showroom with stat bars and a
-  visual collection grid, not a text list.
-- **Design system**: layered ink backdrop with amber/sky glows, glass
-  panels, italic uppercase display type with gradient accents, angled
-  primary buttons, colour-coded mode cards (Missions / Free Roam /
-  Daily / Garage), sticky panel headers, and a branded splash screen.
-- **HUD fixes for small phones**: at 360px portrait the objective and
-  timer keep full readable width and the six action buttons wrap to
-  their own row instead of overflowing; icon buttons are 46px, paint
-  swatches 48px, setting rows ≥58px — real thumb targets throughout.
-- **Accessibility touches**: visible focus rings, `prefers-reduced-motion`
-  support, aria-labelled car art and controls.
+- **Real car photographs** (`js/photos.js`): all 6 cars and the city
+  backdrop are actual photographs, openly licensed from Wikimedia
+  Commons (CC BY / CC BY-SA, no NC/ND), cropped/resized and embedded
+  as data URIs (~570 KB total) so the game works offline and from
+  `file://` with no hotlinking. Full attribution in
+  [`docs/credits.md`](docs/credits.md) and in Settings. Garage photos
+  show each car in its photographed colour; the paint picker is now
+  "In-game paint" and colours your car in missions.
+- **Photographic menus**: Home is a full-bleed city-at-night photo
+  with your real car as the hero; mode cards, mission cards, garage
+  showroom/cards, briefing and results all use the photos.
+- **Quieter interface**: near-black surfaces, white type, one amber
+  accent, system font, plain buttons. No italic display type, no
+  gradient text, no angled clip-paths, no glassmorphism stacks.
+- **In-game realism pass**: procedural asphalt texture (aggregate,
+  tar patches, cracks, oil stains, wet sheen), facade shading and
+  framed windows, layered tree canopies, clear-coat sheen on cars,
+  vignette/colour grading, speed streaks, and road/tyre noise layered
+  under the engine sound. Gameplay remains top-down and stylised —
+  menus are photographic, driving is textured and graded, stated
+  honestly rather than dressed up.
 
-Gameplay, missions, controls and saves are unchanged from v2. Full
-section-by-section audit: [`docs/design-notes.md`](docs/design-notes.md).
+Gameplay, missions, controls and saves are unchanged from v2/v3.
 
 ## Missions (24, eight modes, 3 chapters)
 
@@ -84,11 +83,11 @@ for a perfect run. Running a red light costs 3 seconds and caps your stars.
 
 ## Features
 
-- **Realistic menu cars, zero assets**: parameterized SVG illustrations
-  per model and paint (see v3 above), plus detailed gradient cars in
+- **Real menu photography**: openly licensed photos of all 6 cars and
+  the city (see v4 above + `docs/credits.md`), plus detailed cars in
   gameplay with steering/spinning wheels, brake/reverse/indicator
-  lights, headlight cones, shop signs, lit windows, parks, crossings,
-  traffic lights, street lamps
+  lights, headlight cones, textured asphalt, shop signs, lit windows,
+  parks, crossings, traffic lights, street lamps
 - **Atmosphere**: day / dusk / night, clear / rain (wet roads, spray, less
   grip), drift smoke, nitro flames, crash sparks, damage smoke, skid marks,
   camera shake and speed zoom
@@ -101,12 +100,12 @@ for a perfect run. Running a red light costs 3 seconds and caps your stars.
 - **Progression**: driver profile + XP levels, 12 achievements, chapter
   star totals, best times, daily challenge streaks by date
 - **Garage showroom**: 6 cars (City Hatch, Metro Sedan, Drift Coupe, Cargo
-  Truck, Volt EV, Apex GT) on a studio stage with stat bars, visual
-  collection cards, 12 paints, engine/tyres/armour upgrades
+  Truck, Volt EV, Apex GT) as real photo cards with stat bars,
+  12 in-game paints, engine/tyres/armour upgrades
 - **Controls**: keyboard (WASD/arrows, Space handbrake, Shift nitro, H horn,
   G gear, C camera, P pause, R restart) and touch pedals with buttons or a
   draggable **steering wheel**; **photo mode** saves a PNG of your drive
-- Synthesised engine/horn/effects with WebAudio (mutable); settings for
+- Synthesised engine, road/tyre noise, horn and effects with WebAudio (mutable); settings for
   sound, detail, time of day, weather, touch layout, steering style
 - Saves (coins, stars, XP, achievements, garage, settings) in localStorage
 
@@ -114,18 +113,20 @@ for a perfect run. Running a red light costs 3 seconds and caps your stars.
 
 ```
 index.html          screens + HUD markup
-css/style.css       all UI styling incl. v3 design system (no framework)
+css/style.css       all UI styling incl. v4 photographic UI (no framework)
 js/core.js          pure game logic: physics, levels, scoring (Node-testable)
-js/car-art.js       realistic parameterized SVG cars (model + paint)
+js/photos.js        real licensed car/city photos as data URIs + credits
+js/car-art.js       v4 realism helpers: asphalt texture, colour grading
+                    (legacy filename — snapshot push cannot delete files)
 js/game.js          canvas rendering, input, UI wiring, sound
 tests/              node tests/core.test.js
-docs/               research note, v3 design notes, preview art
+docs/               research note, design notes, photo credits, preview
 skills/             original Agent Skills (SKILL.md format)
 ```
 
 ## Agent Skills included
 
-Seven original [Agent Skills](skills/) for coding assistants:
+Eight original [Agent Skills](skills/) for coding assistants:
 
 - [`canvas-game-design`](skills/canvas-game-design/SKILL.md) — dependency-free Canvas 2D game architecture, loop, physics, collisions
 - [`game-ui-design`](skills/game-ui-design/SKILL.md) — HUD, menus and mission UI that read at a glance
@@ -134,12 +135,14 @@ Seven original [Agent Skills](skills/) for coding assistants:
 - [`canvas-particle-effects`](skills/canvas-particle-effects/SKILL.md) — pooled particles: smoke, nitro, sparks, spray
 - [`game-progression-design`](skills/game-progression-design/SKILL.md) — chapters, XP, achievements and daily challenges, server-free
 - [`realistic-svg-vehicles`](skills/realistic-svg-vehicles/SKILL.md) — parameterized realistic car SVG: silhouettes, paint, wheels, studio reflection
+- [`photographic-game-ui`](skills/photographic-game-ui/SKILL.md) — real licensed photography in game menus: license verification, data-URI embedding, quiet UI, honest limits
 
 ## Roadmap
 
 - [x] More missions + free-drive mode (v2)
 - [x] Night / rain variants (v2)
 - [x] Realistic car presentation + full UI design overhaul (v3)
+- [x] Real licensed car photography + quiet photographic UI (v4)
 - [ ] Ghost replay of your best run
 - [ ] PWA install + offline cache
 - [ ] Tilt steering option on mobile
@@ -152,5 +155,10 @@ Please keep it dependency-free, original and local-first.
 
 ## License
 
-[MIT](LICENSE) © 2026 Saif Modan — [devbysaif.in](https://devbysaif.in) ·
+Code and original artwork: [MIT](LICENSE) © 2026 Saif Modan.
+Menu photographs are openly licensed by their photographers — see
+[`docs/credits.md`](docs/credits.md) for author, license and source
+per photo. Car names in photo titles belong to their owners; this
+game uses generic model names and is not affiliated with any
+manufacturer. — [devbysaif.in](https://devbysaif.in) ·
 saifmodan000@gmail.com

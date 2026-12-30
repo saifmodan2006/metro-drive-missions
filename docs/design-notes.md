@@ -226,3 +226,51 @@ string/geometry assertions on generated car art). Real-device visual
 confirmation — especially 360px portrait HUD wrap, short-landscape
 home, and paint legibility on the lightest/darkest colours — still
 needs a human pass in a browser before calling the design "seen".
+
+---
+
+# v4 — why v3 failed, and the photographic rebuild (2026-12-30)
+
+Saif's verdict on v3 was blunt: no section looked realistic; it felt
+like "AI slop". He was right. v3's cars were detailed *illustrations* —
+flat SVG side profiles with gradient paint — and the interface around
+them used the exact visual clichés that read as generated: italic
+uppercase display type, gradient text, angled clip-path buttons,
+glassmorphism panels stacked on radial glows, colour-coded candy mode
+cards. More detail inside an illustration does not make it a photograph,
+and decoration is not design.
+
+## v4 approach
+
+- **Real photographs carry the realism.** Home, garage, vehicle cards,
+  mission thumbnails, briefing and results now use actual photographs
+  of real cars and a real city street at night, openly licensed from
+  Wikimedia Commons (CC BY / CC BY-SA; see `docs/credits.md`), cropped
+  and embedded as data URIs in `js/photos.js` (~570 KB total) so the
+  game still works offline and from `file://` with no hotlinking.
+- **The interface got quieter, not louder.** Near-black surfaces,
+  white type, one amber accent, system font, normal case headings,
+  plain rectangular buttons (white primary, dark secondary). No
+  italics, no gradient text, no clip-paths, no glass stacks. Reference
+  principles: Real Racing / CSR clean menus and Apple product pages —
+  photography first, chrome last.
+- **Honest paint.** Photos cannot recolour, so garage photos show each
+  car in its photographed colour and the paint picker is now labelled
+  "In-game paint" — it colours your car in missions, as before.
+- **In-game realism pass.** Procedural asphalt texture (aggregate,
+  tar patches, cracks, oil stains, wet puddle sheen), building facade
+  shadow lines and framed windows, layered tree canopies, clear-coat
+  sheen on cars, always-on vignette/colour grade, peripheral speed
+  streaks, and filtered road/tyre noise layered under the engine.
+- **Cleanup.** The v3 SVG car illustrations are deleted from the UI.
+  `js/car-art.js` keeps its filename only because the GitHub snapshot
+  push cannot delete remote files; it now contains the realism helpers
+  (asphalt pattern + grading) actually used by the game.
+
+## Honest limits
+
+Menus and showroom are photographic now. Gameplay is still a top-down
+canvas city — textured and graded, but stylised, not photorealistic.
+That is a genre/format limit of a dependency-free browser game, stated
+plainly rather than dressed up. A real-device visual pass is still
+worthwhile; automated checks cover layout maths, tests and smoke flow.

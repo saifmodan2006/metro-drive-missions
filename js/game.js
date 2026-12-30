@@ -1,4 +1,4 @@
-/* Metro Drive Missions v3 — browser game (rendering, input, UI). Logic lives in core.js. */
+/* Metro Drive Missions v4 — browser game (rendering, input, UI). Logic lives in core.js. */
 (function () {
   'use strict';
   const C = window.MetroCore;
@@ -31,11 +31,24 @@
   function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
   const totalStars = () => Object.values(save.stars).reduce((a, b) => a + b, 0);
   const currentVehicle = () => C.VEHICLES.find(v => v.id === save.vehicle) || C.VEHICLES[0];
-  const carArt = (el, veh, paint, backdrop) => { const n = $(el); if (n && window.CarArt) n.innerHTML = window.CarArt.carSVG(veh, paint, { backdrop: !!backdrop }); };
+  const P = window.MetroPhotos;
+  const carArt = (el, veh) => { const n = $(el); if (n && P) n.innerHTML = P.img(veh.id, veh.name + ' — real photograph', 'photo'); };
+  function applyPhotoBackdrops() {
+    if (!P) return;
+    const home = $('screen-home'), splash = $('splash');
+    const bg = 'linear-gradient(180deg,rgba(5,6,8,.58),rgba(5,6,8,.82) 78%),url(' + P.PHOTOS.city + ')';
+    if (home) { home.style.backgroundImage = bg; home.style.backgroundSize = 'cover'; home.style.backgroundPosition = 'center'; }
+    if (splash) { splash.style.backgroundImage = bg; splash.style.backgroundSize = 'cover'; splash.style.backgroundPosition = 'center'; }
+    const cards = { 'btn-play': 'city', 'btn-free': 'sedan', 'btn-daily': 'gt', 'btn-garage': 'coupe' };
+    for (const [id, photo] of Object.entries(cards)) { const b = $(id); if (b) b.style.setProperty('--card-photo', 'url(' + P.PHOTOS[photo] + ')'); }
+    const credits = $('credits-list');
+    if (credits && !credits.children.length) credits.innerHTML = P.CREDITS.map(c =>
+      '<p><strong>' + c.label + '</strong> — ' + c.title + '<br>' + c.author + ' · <a href="' + c.licenseUrl + '" target="_blank" rel="noopener">' + c.license + '</a> · <a href="' + c.source + '" target="_blank" rel="noopener">Wikimedia Commons</a> (cropped/resized)</p>').join('');
+  }
   const todayStr = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
   /* ---------- sound (synthesised, no assets) ---------- */
-  let audio = null, engineOsc = null, engineGain = null;
+  let audio = null, engineOsc = null, engineGain = null, roadGain = null;
   function ensureAudio() {
     if (audio || !save.settings.sound) return;
     try {
@@ -44,6 +57,14 @@
       engineOsc.type = 'sawtooth'; engineOsc.frequency.value = 55; engineGain.gain.value = 0;
       const filter = audio.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 420;
       engineOsc.connect(filter).connect(engineGain).connect(audio.destination); engineOsc.start();
+      // road/tyre noise: filtered white noise, gain follows speed (v4)
+      const noiseBuf = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
+      const nd = noiseBuf.getChannelData(0); let lastN = 0;
+      for (let i = 0; i < nd.length; i++) { const white = Math.random() * 2 - 1; lastN = (lastN + 0.03 * white) / 1.03; nd[i] = lastN * 3.2; }
+      const noise = audio.createBufferSource(); noise.buffer = noiseBuf; noise.loop = true;
+      const nf = audio.createBiquadFilter(); nf.type = 'lowpass'; nf.frequency.value = 520;
+      roadGain = audio.createGain(); roadGain.gain.value = 0;
+      noise.connect(nf).connect(roadGain).connect(audio.destination); noise.start();
     } catch (e) { audio = null; }
   }
   function beep(freq, dur, type, vol, delay) {
@@ -189,7 +210,7 @@
 
   function endMission(success, reason) {
     if (finished) return; finished = true; state = 'result';
-    if (engineGain) engineGain.gain.value = 0;
+    if (engineGain) engineGain.gain.value = 0; if (roadGain) roadGain.gain.value = 0;
     let stars = 0, coins = 0, xpGain = 0, bestNote = '';
     if (isFree()) {
       coins = session.roamCoins; xpGain = Math.round(coins / 4);
@@ -386,6 +407,7 @@
     if (engineOsc && save.settings.sound) {
       engineOsc.frequency.value = 52 + Math.abs(car.speed) * 0.42 + (input.gas ? 16 : 0) + (wantNitro ? 34 : 0);
       engineGain.gain.value = 0.028 + Math.abs(car.speed) / 9000;
+      if (roadGain) roadGain.gain.value = Math.min(0.075, Math.abs(car.speed) / 5200) * (envWeather() === 'rain' ? 1.5 : 1);
     }
     updateHud(targetPoint());
   }
@@ -475,6 +497,10 @@
     g.fillStyle = glass; roundRect(g, -w / 2 + 4.5, -h * 0.34, w - 9, h * 0.58, 8); g.fill();
     g.fillStyle = shade(body, 0.92); roundRect(g, -w / 2 + 6, -h * 0.13, w - 12, h * 0.3, 6); g.fill(); // roof
     g.fillStyle = 'rgba(255,255,255,.20)'; roundRect(g, -w / 2 + 7, -h * 0.32, w * 0.34, h * 0.16, 5); g.fill(); // windshield glint
+    const sheen = g.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
+    sheen.addColorStop(0, 'rgba(255,255,255,.20)'); sheen.addColorStop(0.38, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.72, 'rgba(0,0,0,.14)'); sheen.addColorStop(1, 'rgba(255,255,255,.08)');
+    g.fillStyle = sheen; roundRect(g, -w / 2, -h / 2, w, h, 11); g.fill(); // photographic clear-coat reflection
     // door seams, handles, shark-fin antenna, DRL strip (v3 detail)
     g.strokeStyle = 'rgba(5,12,22,.35)'; g.lineWidth = 1.3;
     for (const dy of [-h * 0.05, h * 0.22]) { g.beginPath(); g.moveTo(-w / 2 + 2, dy); g.lineTo(-w / 2 + 7, dy); g.moveTo(w / 2 - 7, dy); g.lineTo(w / 2 - 2, dy); g.stroke(); }
@@ -558,6 +584,10 @@
           const g1 = ctx.createRadialGradient(t.x - 4, t.y - 4, 2, t.x, t.y, t.r);
           g1.addColorStop(0, t.tone > 0.5 ? '#5da653' : '#4c9150'); g1.addColorStop(1, time === 'night' ? '#22402a' : '#2f6630');
           ctx.fillStyle = g1; ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, 7); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,.10)';
+          for (const [ox, oy, rr] of [[-0.35,-0.3,0.45],[0.3,-0.15,0.38],[0.05,0.35,0.42]]) {
+            ctx.beginPath(); ctx.arc(t.x + ox * t.r, t.y + oy * t.r, t.r * rr, 0, 7); ctx.fill();
+          }
         }
       } else {
         ctx.fillStyle = time === 'night' ? '#5c5a52' : '#cbbfa8'; roundRect(ctx, b.x - 7, b.y - 7, b.w + 14, b.h + 14, 14); ctx.fill(); // sidewalk
@@ -567,9 +597,13 @@
           ctx.fillStyle = buildingTints[r.tint]; roundRect(ctx, r.x, r.y, r.w, r.h, 8); ctx.fill();
           ctx.fillStyle = roofTints[r.tint]; roundRect(ctx, r.x + 8, r.y + 8, r.w - 16, r.h - 16, 6); ctx.fill();
           ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 2; roundRect(ctx, r.x + 8, r.y + 8, r.w - 16, r.h - 16, 6); ctx.stroke();
+          ctx.fillStyle = 'rgba(0,0,0,.20)'; ctx.fillRect(r.x + 8, r.y + r.h - 14, r.w - 16, 6); // facade shadow line
+          ctx.fillStyle = 'rgba(255,255,255,.16)'; ctx.fillRect(r.x + 8, r.y + 8, r.w - 16, 4);
           for (const win of r.wins) {
-            ctx.fillStyle = time === 'day' ? 'rgba(255,255,255,.5)' : win.lit ? 'rgba(255,214,120,.95)' : 'rgba(30,45,60,.55)';
+            ctx.fillStyle = 'rgba(20,30,42,.55)'; ctx.fillRect(win.x - 1, win.y - 1, 12, 9);
+            ctx.fillStyle = time === 'day' ? 'rgba(190,220,240,.78)' : win.lit ? 'rgba(255,214,120,.95)' : 'rgba(30,45,60,.55)';
             ctx.fillRect(win.x, win.y, 10, 7);
+            ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(win.x, win.y, 10, 2);
           }
           ctx.fillStyle = 'rgba(0,0,0,.22)'; roundRect(ctx, r.ac.x, r.ac.y, 22, 16, 3); ctx.fill(); // rooftop unit
           ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.beginPath(); ctx.arc(r.ac.x + 11, r.ac.y + 8, 5, 0, 7); ctx.fill();
@@ -589,6 +623,13 @@
     ctx.fillStyle = asphalt;
     for (const x of C.ROADS_X) ctx.fillRect(x - C.ROAD_W / 2, 0, C.ROAD_W, C.WORLD.h);
     for (const y of C.ROADS_Y) ctx.fillRect(0, y - C.ROAD_W / 2, C.WORLD.w, C.ROAD_W);
+    if (window.Realism && save.settings.quality) { // procedural asphalt grain/cracks/patches (v4)
+      const pat = window.Realism.asphaltPattern(ctx, weather === 'rain');
+      if (pat) { ctx.save(); ctx.globalAlpha = 0.5; ctx.fillStyle = pat;
+        for (const x of C.ROADS_X) ctx.fillRect(x - C.ROAD_W / 2, 0, C.ROAD_W, C.WORLD.h);
+        for (const y of C.ROADS_Y) ctx.fillRect(0, y - C.ROAD_W / 2, C.WORLD.w, C.ROAD_W);
+        ctx.restore(); }
+    }
     if (weather === 'rain') { // wet shine
       ctx.fillStyle = 'rgba(170,205,240,.10)';
       for (const x of C.ROADS_X) ctx.fillRect(x - C.ROAD_W / 2 + 12, 0, 26, C.WORLD.h);
@@ -700,6 +741,7 @@
       ctx.stroke();
       ctx.fillStyle = 'rgba(30,50,80,.12)'; ctx.fillRect(0, 0, W, H);
     }
+    if (window.Realism) window.Realism.grade(ctx, W, H, time, inGame && car ? Math.abs(car.speed) : 0, now);
     drawMinimap(now);
   }
   function drawBeacon(x, y, now, col) {
@@ -794,11 +836,11 @@
         btn.className = 'level-card'; btn.disabled = locked;
         const stars = save.stars[lv.id] || 0;
         const best = save.bestTimes[lv.id];
-        btn.innerHTML = '<div class="level-num">MISSION ' + lv.id + '</div><div class="level-name">' + lv.name + '</div>' +
+        btn.innerHTML = (P ? P.img(P.MODE_PHOTO[lv.type] || 'city', '', 'level-thumb') : '') + '<div class="level-body"><div class="level-num">MISSION ' + lv.id + '</div><div class="level-name">' + lv.name + '</div>' +
           '<span class="mode-chip mode-' + lv.type + '">' + C.MODE_LABEL[lv.type] + '</span>' +
           '<div class="level-stars">' + [1, 2, 3].map(i => '<span class="' + (i <= stars ? 'on' : '') + '">★</span>').join('') + '</div>' +
           (best ? '<div class="best-time">Best ' + best.toFixed(1) + 's</div>' : '') +
-          (locked ? '<svg class="lock" viewBox="0 0 24 24"><path d="M6 11V8a6 6 0 1 1 12 0v3h2v10H4V11h2zm2 0h8V8a4 4 0 1 0-8 0v3z"/></svg>' : '');
+          (locked ? '<svg class="lock" viewBox="0 0 24 24"><path d="M6 11V8a6 6 0 1 1 12 0v3h2v10H4V11h2zm2 0h8V8a4 4 0 1 0-8 0v3z"/></svg>' : '') + '</div>';
         btn.addEventListener('click', () => { ensureAudio(); sfx.click(); openBrief(lv); });
         grid.appendChild(btn);
       });
@@ -874,7 +916,7 @@
       const owned = save.owned.includes(v.id), selected = save.vehicle === v.id;
       const row = document.createElement('div'); row.className = 'vehicle' + (selected ? ' selected' : '');
       const cv = document.createElement('div'); cv.className = 'vehicle-art';
-      cv.innerHTML = window.CarArt ? window.CarArt.carSVG(v, selected && save.paint ? save.paint : v.color, { reflection: false }) : '';
+      cv.innerHTML = P ? P.img(v.id, v.name + ' — real photograph', 'photo') : '';
       const info = document.createElement('div');
       info.innerHTML = '<h3>' + v.name + '</h3><p>' + v.desc + '</p><div class="stats">Speed ' + Math.round(v.maxSpeed * 0.36) + ' km/h · Grip ' + v.grip.toFixed(2) + ' · Armour ' + v.armour.toFixed(1) + '</div>';
       const btn = document.createElement('button'); btn.className = 'btn' + (!owned || selected ? '' : ' primary');
@@ -941,6 +983,7 @@
   }
   function horn() { ensureAudio(); sfx.horn(); if (car) spawnParticles(car.x, car.y - 30, 6, { col: '255,210,63', spread: 60, life: 0.5, r: 3 }); }
 
+  applyPhotoBackdrops();
   /* ---------- wiring ---------- */
   document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { sfx.click(); $('hud').classList.add('hidden'); showScreen(b.dataset.go); }));
   $('btn-play').addEventListener('click', () => { ensureAudio(); sfx.click(); showScreen('levels'); });
@@ -957,11 +1000,11 @@
   $('btn-pause-restart').addEventListener('click', () => level && restartCurrent());
   $('btn-quit').addEventListener('click', () => {
     if (isFree() && !finished) { endMission(true, 'You roamed ' + Math.round(save.stats.roamMeters - session.roamStart) + ' m around the city.'); return; }
-    $('hud').classList.add('hidden'); if (engineGain) engineGain.gain.value = 0; showScreen('levels');
+    $('hud').classList.add('hidden'); if (engineGain) engineGain.gain.value = 0; if (roadGain) roadGain.gain.value = 0; showScreen('levels');
   });
   $('btn-retry').addEventListener('click', () => level && restartCurrent());
   $('btn-next').addEventListener('click', () => { const next = C.LEVELS.find(l => l.id === level.id + 1); if (next) openBrief(next); });
-  $('btn-sound').addEventListener('click', () => { save.settings.sound = !save.settings.sound; persist(); applySettings(); if (save.settings.sound) ensureAudio(); else if (engineGain) engineGain.gain.value = 0; });
+  $('btn-sound').addEventListener('click', () => { save.settings.sound = !save.settings.sound; persist(); applySettings(); if (save.settings.sound) ensureAudio(); else if (engineGain) engineGain.gain.value = 0; if (roadGain) roadGain.gain.value = 0; });
   $('btn-camera').addEventListener('click', cycleCamera);
   $('btn-horn').addEventListener('click', horn);
   $('btn-photo').addEventListener('click', savePhoto);
@@ -981,7 +1024,7 @@
   }
   function pauseGame() {
     if (state === 'playing') {
-      if (engineGain) engineGain.gain.value = 0;
+      if (engineGain) engineGain.gain.value = 0; if (roadGain) roadGain.gain.value = 0;
       $('pause-sub').textContent = isFree() ? 'Free Roam · ' + Math.round(save.stats.roamMeters - session.roamStart) + ' m driven' :
         level.name + ' · ' + C.MODE_LABEL[level.type] + ' · ' + fmtTime(timeLeft) + ' left';
       showScreen('pause');

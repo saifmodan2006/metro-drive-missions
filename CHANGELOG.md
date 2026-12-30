@@ -1,5 +1,32 @@
 # Changelog
 
+## v4.0.0 — 2026-12-30
+- Real photography replaces illustration: all 6 cars (City Hatch,
+  Metro Sedan, Drift Coupe, Cargo Truck, Volt EV, Apex GT) and the
+  city backdrop are actual photographs, openly licensed from
+  Wikimedia Commons (CC BY / CC BY-SA only, verified per image),
+  cropped/resized/compressed (~570 KB total) and embedded as data
+  URIs in `js/photos.js` — offline and `file://` safe, no hotlinking.
+  Attribution in `docs/credits.md`, README and Settings.
+- UI rebuilt around the photos: full-bleed city home with real hero
+  car, photo mode cards, mission-card thumbnails per mode, garage
+  photo showroom/cards, briefing/results car photos. Interface
+  deliberately quiet: near-black, white type, one amber accent,
+  system font, plain buttons — italic gradient type, angled
+  clip-paths, glassmorphism and candy colour cards removed.
+- Paint honesty: garage photos keep their photographed colour; the
+  picker is "In-game paint" for missions.
+- In-game realism: procedural asphalt texture (grain, tar patches,
+  cracks, oil stains, wet sheen), facade shadow lines + framed
+  windows, layered tree canopies, car clear-coat sheen, vignette /
+  colour grading, peripheral speed streaks, road/tyre noise layered
+  under the engine. Top-down gameplay remains stylised — stated
+  honestly in README/design notes.
+- v3 SVG car illustrations removed from the UI; `js/car-art.js`
+  repurposed as realism helpers (filename kept: snapshot push cannot
+  delete remote files). Tests updated: photos/credits/license checks
+  (16 total). Gameplay, missions, controls and saves unchanged.
+
 ## v3.0.0 — 2026-12-30
 - Design overhaul: Home, mission map, garage, briefing, HUD, pause,
   results, achievements, settings and how-to rebuilt on a proper design

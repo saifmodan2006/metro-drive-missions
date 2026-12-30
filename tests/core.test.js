@@ -108,26 +108,33 @@ ok('v2: xp levels, achievements, daily challenge deterministic', () => {
   assert.deepStrictEqual(d1,d2);
   assert(d1.levelId>=1 && d1.levelId<=24 && d1.mod.bonus>0);
   assert.strictEqual(C.chapterOf(1),1); assert.strictEqual(C.chapterOf(24),3);
-  assert.strictEqual(C.VERSION,'3.0.0');
+  assert.strictEqual(C.VERSION,'4.0.0');
   assert.strictEqual(C.VEHICLES.length,6);
 });
-ok('v3: realistic SVG car art for every model and paint', () => {
-  const A = require('../js/car-art.js');
-  assert.strictEqual(A.VERSION, '3.0.0');
-  const bodies = new Set();
-  for (const v of C.VEHICLES) {
-    const svg = A.carSVG(v, '#e23b3b', { backdrop: true });
-    assert(svg.startsWith('<svg') && svg.includes('viewBox="0 0 640 264"'), v.id + ' svg');
-    assert(!svg.includes('NaN') && !svg.includes('undefined'), v.id + ' clean');
-    assert(svg.includes(v.name + ' illustration'), v.id + ' labelled');
-    bodies.add(A.MODELS[v.id].body);
-    // paint recolours: different paint -> different markup, same silhouette
-    assert(A.carSVG(v, '#22c55e') !== A.carSVG(v, '#3b82f6'), v.id + ' paint');
+ok('v4: real licensed photos embedded with credits', () => {
+  const P = require('../js/photos.js');
+  const fs = require('fs');
+  const ids = C.VEHICLES.map(v => v.id).concat(['city']);
+  for (const id of ids) {
+    const uri = P.PHOTOS[id];
+    assert(uri && uri.startsWith('data:image/jpeg;base64,'), id + ' data uri');
+    const buf = Buffer.from(uri.split(',')[1], 'base64');
+    assert(buf.length > 20000 && buf.length < 160000, id + ' sane size ' + buf.length);
+    assert.strictEqual(buf[0], 0xff); assert.strictEqual(buf[1], 0xd8); // JPEG SOI
   }
-  assert.strictEqual(bodies.size, 6, 'six distinct silhouettes');
-  // unique gradient ids across instances (no collisions on one page)
-  const two = A.carSVG(C.VEHICLES[0]) + A.carSVG(C.VEHICLES[0]);
-  const ids = [...two.matchAll(/id="(ca\d+)-body"/g)].map(m => m[1]);
-  assert.strictEqual(new Set(ids).size, 2, 'unique ids');
+  assert.strictEqual(P.CREDITS.length, 7);
+  for (const c of P.CREDITS) {
+    assert(c.author && c.source.includes('commons.wikimedia.org'), c.id + ' attribution');
+    assert(/^(CC0|CC BY|CC BY-SA|Public domain)/.test(c.license), c.id + ' open license ' + c.license);
+    assert(!/NC|ND/.test(c.license), c.id + ' no NC/ND');
+  }
+  const credits = fs.readFileSync(__dirname + '/../docs/credits.md', 'utf8');
+  for (const c of P.CREDITS) assert(credits.includes(c.author) && credits.includes(c.license), c.id + ' in credits.md');
+  for (const mode of ['parking','speed','drift','fuel','highway','vip','slalom','delivery'])
+    assert(P.PHOTOS[P.MODE_PHOTO[mode]], mode + ' thumbnail');
+  assert(P.img('gt', 'Apex GT').includes('<img'));
+  const R = require('../js/car-art.js'); // v4 realism helpers (legacy filename)
+  assert.strictEqual(R.asphaltPattern(null, false), null, 'no DOM -> null pattern');
+  assert.strictEqual(typeof R.grade, 'function');
 });
 console.log('\n' + n + ' tests passed');

@@ -1,6 +1,6 @@
 # Contributing to Metro Drive Missions
 
-Thanks for helping make a free driving game with no ads and no timers.
+Thanks for helping make a free browser driving game with no ads or accounts.
 
 ## Ground rules
 - **Original work only.** No code, art, music, text, names or level layouts
@@ -21,5 +21,5 @@ Thanks for helping make a free driving game with no ads and no timers.
 4. Open a PR describing what changed and how you tested it.
 
 ## Good first issues
-New missions (add a level object in `js/core.js`), a free-drive mode, ghost
-replay, night/rain variants — see the README roadmap.
+Try an authored parking bay, a new landmark, or an accessibility improvement.
+See the [development roadmap](docs/roadmap.md) for the larger work.

@@ -380,6 +380,31 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
   *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
 }
 
+.electric-card{grid-column:1/-1;min-height:78px;display:grid;grid-template-columns:auto 1fr;align-content:center;align-items:center;column-gap:12px;text-align:left;border-color:#4b8c85}
+.electric-card svg{grid-row:span 2;fill:#8be2ce}
+.electric-card strong,.electric-card span{grid-column:2}
+.map-panel{width:min(100%,720px)}
+.city-map-stage{position:relative;isolation:isolate;overflow:hidden;border-radius:12px;border:1px solid #4b5a67}
+#city-map{display:block;width:100%;height:auto}
+#city-map-pins{position:absolute;inset:0;pointer-events:none}
+.map-pin{position:absolute;transform:translate(-50%,-50%);width:34px;height:34px;border:1px solid #ffd28c;border-radius:50%;font:800 14px system-ui;background:#302619;color:#ffdfac;cursor:pointer;pointer-events:auto}
+.map-pin.charger{border-color:#7dd3fc;background:#132b3e;color:#b9e9ff}
+.map-pin[aria-pressed="true"]{box-shadow:0 0 0 3px #73f3df}
+.map-pin:focus-visible{outline:2px solid #fff;outline-offset:4px}
+.map-pin.discovered{border-style:dashed}
+#city-map-charge,#city-map-route{color:#c4d0d6;font-size:14px}
+.map-legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:10px;color:#c4d0d6;font-size:12px}
+.map-legend b{color:#ffdfac;margin-right:2px}
+#map-legend-charge b{color:#b9e9ff}
+.map-legend span:last-child b{color:#fff}
+.map-actions{display:flex;flex-wrap:wrap;gap:8px}
+.no-nitro .nitro-btn{display:none}
+@media(max-width:580px){
+  .electric-card{min-height:68px}
+  .map-pin{width:30px;height:30px}
+  #btn-map{order:-1}
+}
+
 /* ================= v4 photographic UI =================
    Real licensed photographs carry the realism. The interface itself is
    deliberately quiet: near-black surfaces, white type, one amber accent,
@@ -529,10 +554,35 @@ kbd{background:#26292e;border-color:#3a3f47}
 .car-stage img{object-position:50% 42%}
 #hero-car-art{aspect-ratio:1.92}
 #showroom-car-art{aspect-ratio:16/10}
+
+.paint-studio{display:grid;grid-template-columns:minmax(100px,160px) minmax(0,1fr);gap:18px;align-items:center;margin:20px 0;padding:14px;border:1px solid #343840;border-radius:16px;background:#1a1c20}
+.paint-studio h3{margin:0 0 4px}
+.paint-studio p{margin:0 0 10px}
+#paint-preview{display:block;width:100%;height:auto;border-radius:10px;background:radial-gradient(ellipse at 45% 40%,#4a505a,#252932 63%,#181a1f)}
+.paint-studio #paint-row{margin:0}
+.paint-studio .paint:focus-visible{outline:2px solid white;outline-offset:3px}
+@media(max-width:420px){.paint-studio{grid-template-columns:88px minmax(0,1fr);gap:12px;padding:10px}}
+
+@media (max-width:580px) {
+  #touch{gap:8px;padding:0 10px calc(142px + env(safe-area-inset-bottom))}
+  .touch-left{gap:6px}
+  .touch-btn.steer{width:clamp(40px,12vw,56px);height:54px}
+  #steer-wheel{width:clamp(90px,28vw,116px);height:clamp(90px,28vw,116px)}
+  .touch-right{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;width:min(54vw,240px)}
+  .touch-right .small{grid-column:span 2;width:100%;height:42px;border-radius:12px}
+  .touch-right .pedal{grid-column:span 3;width:100%;height:66px;border-radius:12px}
+  .touch-right .pedal.gas{height:76px}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .splash-inner,.splash-bar>div{animation:none}
+  #splash,#guide-arrow svg{transition:none}
+}
 .vehicle-art{aspect-ratio:16/10;flex:none}
 .vehicle-art img{object-position:50% 45%}
 .mode-card{background-position:center 38%!important}
 .mode-card,.mode-card.primary-card{background-image:linear-gradient(180deg,rgba(0,0,0,.02) 26%,rgba(0,0,0,.74)),var(--card-photo)}
+.mode-card.electric-card{background-image:linear-gradient(90deg,#132523 18%,rgba(19,37,35,.86) 42%,rgba(19,37,35,.2)),var(--card-photo);background-position:center 47%}
 /* garage: matched cards, aligned name/stats/price, clear selected */
 #vehicle-list{align-items:stretch}
 .vehicle{display:flex;flex-direction:column;height:100%}

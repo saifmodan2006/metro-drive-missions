@@ -9,12 +9,51 @@
   const lerp = (a, b, t) => a + (b - a) * t;
   function angleDiff(a, b) { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; }
 
-  const VERSION = '4.1.0';
+  const VERSION = '4.3.0';
   const WORLD = { w: 2600, h: 1800 };
   // Road grid: vertical / horizontal road centre lines
   const ROADS_X = [260, 700, 1140, 1580, 2020, 2380];
   const ROADS_Y = [240, 620, 1000, 1380, 1640];
   const ROAD_W = 150;
+  const PARKING_BAY = { w: 68, h: 104 };
+  const TOUR_PLACES = [
+    { id: 'market', name: 'West Market', x: 700, y: 620, kind: 'landmark', pin: '1' },
+    { id: 'gardens', name: 'Metro Gardens', x: 1580, y: 1380, kind: 'landmark', pin: '2' },
+    { id: 'overlook', name: 'East Overlook', x: 2380, y: 240, kind: 'landmark', pin: '3' },
+    { id: 'depot', name: 'Central Depot', x: 700, y: 1000, kind: 'charger', pin: 'A' },
+    { id: 'north', name: 'North Terminal', x: 1580, y: 240, kind: 'charger', pin: 'B' },
+    { id: 'south', name: 'South Station', x: 2380, y: 1640, kind: 'charger', pin: 'C' },
+  ];
+  const TOUR_REWARD = 100;
+
+  function batteryStep(charge, input, speed, dt, pluggedIn) {
+    if (pluggedIn) return clamp(charge + 24 * dt, 0, 100);
+    const moving = Math.abs(speed);
+    const rolling = moving * (0.003 + moving * 0.000015);
+    const motor = input.gas ? 0.7 + moving * 0.004 : 0;
+    const regen = input.brake && !input.gas ? Math.min(2.4, moving * 0.016) : 0;
+    return clamp(charge + (regen - rolling - motor) * dt, 0, 100);
+  }
+
+  // Mission destinations sit at grid intersections. Join the best nearby
+  // street, then follow it to the target's cross street.
+  function roadRoute(start, target) {
+    const options = [];
+    for (const y of ROADS_Y) options.push([{ x: start.x, y }, { x: target.x, y }, target]);
+    for (const x of ROADS_X) options.push([{ x, y: start.y }, { x, y: target.y }, target]);
+    let best = null;
+    for (const [join, turn, finish] of options) {
+      const approach = dist(start, join);
+      const distance = approach + dist(join, turn) + dist(turn, finish);
+      // Prefer a road the car is already on, even when a diagonal shortcut
+      // across a block would make a different route look shorter.
+      const cost = distance + Math.max(0, approach - ROAD_W / 2) * 4;
+      if (best && cost >= best.cost) continue;
+      const points = approach > ROAD_W / 2 ? [join, turn, finish] : [turn, finish];
+      best = { cost, distance, points: points.filter((p, i) => i === points.length - 1 || dist(p, points[i + 1]) > 0) };
+    }
+    return best;
+  }
 
   const VEHICLES = [
     { id: 'hatch', name: 'City Hatch', desc: 'Your first car. Light, friendly, easy to park.', price: 0, maxSpeed: 320, accel: 205, grip: 1, armour: 1, w: 32, h: 56, color: '#3b82f6', accent: '#ffffff' },
@@ -45,9 +84,9 @@
     { id: 15, name: 'Citywide Final', type: 'vip', brief: 'Final shift: a VIP cross-city run in the worst traffic. Smooth is fast.', time: 120, traffic: 12, cones: 10, start: { x: 260, y: 1000, a: 0 }, checkpoints: [{ x: 1140, y: 1000 }, { x: 1140, y: 240 }, { x: 2380, y: 240 }, { x: 2380, y: 1380 }], reward: 420 },
     { id: 16, name: 'Slalom School', type: 'slalom', brief: 'Thread every gate ring in order. Smooth steering, no cone kisses.', time: 70, traffic: 3, cones: 16, start: { x: 260, y: 240, a: 0 }, checkpoints: [{ x: 700, y: 240 }, { x: 1140, y: 240 }, { x: 1580, y: 240 }, { x: 2020, y: 240 }, { x: 2380, y: 240 }], reward: 300 },
     { id: 17, name: 'Parcel Dash', type: 'delivery', brief: 'Three drop-offs, one clock. Every ring is a customer waiting.', time: 95, traffic: 8, cones: 6, start: { x: 700, y: 1000, a: 0 }, checkpoints: [{ x: 1580, y: 1000 }, { x: 1580, y: 240 }, { x: 2380, y: 620 }], reward: 340 },
-    { id: 18, name: 'Night Park', type: 'parking', brief: 'A dark bay between cones. Headlights on, patience on.', time: 85, traffic: 5, cones: 16, start: { x: 2380, y: 1380, a: Math.PI }, bay: { x: 2020, y: 1000, a: Math.PI / 2 }, reward: 360 },
+    { id: 18, name: 'Night Park', timeOfDay: 'night', type: 'parking', brief: 'A dark bay between cones. Headlights on, patience on.', time: 85, traffic: 5, cones: 16, start: { x: 2380, y: 1380, a: Math.PI }, bay: { x: 2020, y: 1000, a: Math.PI / 2 }, reward: 360 },
     { id: 19, name: 'Turbo Straight', type: 'highway', brief: 'Hold nitro (Shift) on the straights, lift before traffic. Feel the boost.', time: 60, traffic: 12, cones: 2, start: { x: 260, y: 1380, a: 0 }, checkpoints: [{ x: 1140, y: 1380 }, { x: 2020, y: 1380 }, { x: 2380, y: 1380 }], reward: 380 },
-    { id: 20, name: 'Rain Drift', type: 'drift', brief: 'Wet streets, big slides. The meter fills fast — so does damage.', time: 90, traffic: 7, cones: 12, driftTarget: 16, start: { x: 1140, y: 240, a: Math.PI / 2 }, checkpoints: [{ x: 1140, y: 1000 }, { x: 2020, y: 1000 }, { x: 2020, y: 1640 }], reward: 420 },
+    { id: 20, name: 'Rain Drift', weather: 'rain', type: 'drift', brief: 'Wet streets, big slides. The meter fills fast — so does damage.', time: 90, traffic: 7, cones: 12, driftTarget: 16, start: { x: 1140, y: 240, a: Math.PI / 2 }, checkpoints: [{ x: 1140, y: 1000 }, { x: 2020, y: 1000 }, { x: 2020, y: 1640 }], reward: 420 },
     { id: 21, name: 'Express Delivery', type: 'delivery', brief: 'Five drops across the whole city. Route knowledge is speed.', time: 120, traffic: 11, cones: 8, start: { x: 260, y: 620, a: 0 }, checkpoints: [{ x: 1140, y: 620 }, { x: 1140, y: 1380 }, { x: 2020, y: 1380 }, { x: 2020, y: 240 }, { x: 2380, y: 240 }], reward: 480 },
     { id: 22, name: 'Slalom Master', type: 'slalom', brief: 'Eight gates, live traffic, no excuses. Rhythm is everything.', time: 85, traffic: 8, cones: 20, start: { x: 260, y: 1000, a: 0 }, checkpoints: [{ x: 700, y: 1000 }, { x: 1140, y: 1000 }, { x: 1580, y: 1000 }, { x: 2020, y: 1000 }, { x: 2380, y: 1000 }, { x: 2380, y: 620 }], reward: 500 },
     { id: 23, name: 'Grand Tour VIP', type: 'vip', brief: 'The longest VIP ride in the city. Comfort is the whole job.', time: 140, traffic: 13, cones: 10, start: { x: 260, y: 240, a: 0 }, checkpoints: [{ x: 1580, y: 240 }, { x: 1580, y: 1000 }, { x: 700, y: 1000 }, { x: 700, y: 1640 }, { x: 2380, y: 1640 }], reward: 560 },
@@ -64,10 +103,7 @@
     const dir = car.gear === 'R' ? -1 : 1;
     const boosting = input.nitro && input.gas && dir > 0;
     if (input.gas) car.speed += v.accel * (boosting ? 1.85 : 1) * dir * dt;
-    if (input.brake) {
-      if (Math.abs(car.speed) > 12) car.speed -= Math.sign(car.speed) * 380 * dt; // braking
-      else car.speed -= v.accel * 0.55 * dir * dt; // creep opposite
-    }
+    if (input.brake) car.speed -= Math.sign(car.speed) * Math.min(Math.abs(car.speed), 380 * (car.gripMul || 1) * dt);
     // drag + rolling resistance
     car.speed -= car.speed * (input.hand ? 1.15 : 0.55) * dt;
     if (!input.gas && !input.brake && Math.abs(car.speed) < 4) car.speed = 0;
@@ -112,11 +148,18 @@
   }
 
   function inZone(car, zone, radius) { return dist(car, zone) <= radius; }
-  /* Parked = centred in bay, aligned (either direction), nearly stopped. */
+  /* Parked = all four corners in the bay, aligned and nearly stopped. */
   function parkQuality(car, bay) {
     const d = dist(car, bay);
-    const align = Math.min(Math.abs(angleDiff(car.a, bay.a)), Math.abs(angleDiff(car.a, bay.a + Math.PI)));
-    return { dist: d, align, ok: d < 34 && align < 0.38 && Math.abs(car.speed) < 9 };
+    const angle = angleDiff(car.a, bay.a);
+    const align = Math.min(Math.abs(angle), Math.PI - Math.abs(angle));
+    const dx = car.x - bay.x, dy = car.y - bay.y;
+    const lengthOffset = dx * Math.cos(bay.a) + dy * Math.sin(bay.a);
+    const widthOffset = dy * Math.cos(bay.a) - dx * Math.sin(bay.a);
+    const sin = Math.abs(Math.sin(angle)), cos = Math.abs(Math.cos(angle));
+    const inside = 2 * Math.abs(lengthOffset) + car.veh.h * cos + car.veh.w * sin <= PARKING_BAY.h &&
+      2 * Math.abs(widthOffset) + car.veh.h * sin + car.veh.w * cos <= PARKING_BAY.w;
+    return { dist: d, align, inside, ok: inside && align < 0.38 && Math.abs(car.speed) < 9 };
   }
 
   /* Stars: finish =1, clean (low damage)=+1, fast (time left)=+1 */
@@ -185,16 +228,28 @@
     return cyc >= 6 && cyc < 11 ? 'green' : cyc >= 11 ? 'amber' : 'red';
   }
   function stepTraffic(cars, dt, player, nowSec) {
-    for (const c of cars) {
+    const speeds = cars.map(c => {
       let sp = c.speed;
-      if (player && dist(c, player) < 130) sp *= 0.55; // traffic eases off near you
+      const fx = Math.cos(c.a), fy = Math.sin(c.a);
+      const brakeFor = (other, followDistance) => {
+        const dx = other.x - c.x, dy = other.y - c.y;
+        const ahead = dx * fx + dy * fy;
+        const lateral = Math.abs(dy * fx - dx * fy);
+        if (ahead > 0 && lateral < 28) sp = Math.min(sp, c.speed * clamp((ahead - 62) / followDistance, 0, 1));
+      };
+      for (const other of cars) if (other !== c && Math.abs(angleDiff(c.a, other.a)) < 0.2) brakeFor(other, 80);
+      if (player) brakeFor(player, 72);
       if (typeof nowSec === 'number') { // stop at red lights near the next junction
         const B = c.route[(c.seg + 1) % 4];
         const dEnd = Math.hypot(B.x - c.x, B.y - c.y);
         const axis = Math.abs(Math.sin(c.a)) > 0.7 ? 'ns' : 'ew';
         if (dEnd < 120 && trafficLightState(nowSec, axis) === 'red') sp *= clamp((dEnd - 62) / 58, 0, 1);
       }
-      c.t += (sp * dt) / (c.segLen || 400);
+      return sp;
+    });
+    for (const [i, c] of cars.entries()) {
+      c.braking = speeds[i] < c.speed * 0.75;
+      c.t += (speeds[i] * dt) / (c.segLen || 400);
       while (c.t >= 1) { c.t -= 1; c.seg = (c.seg + 1) % 4; placeTraffic(c); }
       placeTraffic(c);
     }
@@ -275,5 +330,5 @@
   function chapterOf(levelId) { return levelId <= 8 ? 1 : levelId <= 16 ? 2 : 3; }
   const MODE_LABEL = { parking: 'Parking', speed: 'Speed', drift: 'Drift', fuel: 'Fuel Saver', highway: 'Highway', vip: 'VIP Smooth', slalom: 'Slalom', delivery: 'Delivery', free: 'Free Roam' };
 
-  return { VERSION, clamp, dist, lerp, angleDiff, WORLD, ROADS_X, ROADS_Y, ROAD_W, VEHICLES, PAINTS, LEVELS, makeCar, stepCar, circleRectHit, carRadius, collide, inZone, parkQuality, scoreMission, cityBlocks, coneField, makeTraffic, stepTraffic, seededRand, fuelBurn, driftEarned, comfortStep, applyUpgrades, MODE_LABEL, trafficLightState, nitroStep, xpLevel, ACHIEVEMENTS, dailyChallenge, chapterOf };
+  return { VERSION, clamp, dist, lerp, angleDiff, WORLD, ROADS_X, ROADS_Y, ROAD_W, PARKING_BAY, TOUR_PLACES, TOUR_REWARD, batteryStep, roadRoute, VEHICLES, PAINTS, LEVELS, makeCar, stepCar, circleRectHit, carRadius, collide, inZone, parkQuality, scoreMission, cityBlocks, coneField, makeTraffic, stepTraffic, seededRand, fuelBurn, driftEarned, comfortStep, applyUpgrades, MODE_LABEL, trafficLightState, nitroStep, xpLevel, ACHIEVEMENTS, dailyChallenge, chapterOf };
 });

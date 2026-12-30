@@ -5,6 +5,7 @@
   const $ = (id) => document.getElementById(id);
   const canvas = $('game'), ctx = canvas.getContext('2d');
   const mini = $('minimap'), mctx = mini.getContext('2d');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let W = 0, H = 0, DPR = 1;
   function resize() {
     DPR = Math.min(window.devicePixelRatio || 1, 2);
@@ -18,7 +19,7 @@
   const defaultSave = () => ({
     coins: 0, stars: {}, unlocked: 1, vehicle: 'hatch', owned: ['hatch'], paint: null,
     upgrades: { engine: 0, tyres: 0, armour: 0 }, xp: 0, achievements: [], bestTimes: {},
-    dailyDone: {}, stats: { wins: 0, parkingWins: 0, driftWins: 0, nitroUses: 0, roamMeters: 0 },
+    dailyDone: {}, discoveries: [], stats: { wins: 0, parkingWins: 0, driftWins: 0, nitroUses: 0, roamMeters: 0 },
     settings: { sound: true, quality: true, touch: 'auto', steer: 100, time: 'day', weather: 'clear', steering: 'buttons' },
   });
   let save = defaultSave();
@@ -28,6 +29,7 @@
   save.upgrades = Object.assign({}, dflt.upgrades, save.upgrades || {});
   save.stats = Object.assign({}, dflt.stats, save.stats || {});
   save.achievements = save.achievements || []; save.bestTimes = save.bestTimes || {}; save.dailyDone = save.dailyDone || {};
+  save.discoveries = Array.isArray(save.discoveries) ? save.discoveries : [];
   function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
   const totalStars = () => Object.values(save.stars).reduce((a, b) => a + b, 0);
   const currentVehicle = () => C.VEHICLES.find(v => v.id === save.vehicle) || C.VEHICLES[0];
@@ -39,7 +41,7 @@
     const bg = 'linear-gradient(180deg,rgba(5,6,8,.26),rgba(5,6,8,.48) 62%,rgba(5,6,8,.76)),url(' + P.PHOTOS.city + ')';
     if (home) { home.style.backgroundImage = bg; home.style.backgroundSize = 'cover'; home.style.backgroundPosition = 'center 34%'; }
     if (splash) { splash.style.backgroundImage = bg; splash.style.backgroundSize = 'cover'; splash.style.backgroundPosition = 'center 34%'; }
-    const cards = { 'btn-play': 'city', 'btn-free': 'sedan', 'btn-daily': 'gt', 'btn-garage': 'coupe' };
+    const cards = { 'btn-play': 'city', 'btn-free': 'sedan', 'btn-daily': 'gt', 'btn-garage': 'coupe', 'btn-electric': 'ev' };
     for (const [id, photo] of Object.entries(cards)) { const b = $(id); if (b) b.style.setProperty('--card-photo', 'url(' + P.PHOTOS[photo] + ')'); }
     const credits = $('credits-list');
     if (credits && !credits.children.length) credits.innerHTML = P.CREDITS.map(c =>
@@ -124,6 +126,7 @@
   let state = 'menu'; // menu | playing | paused | result
   let level = null, car = null, traffic = [], cones = [], skid = [], particles = [];
   let timeLeft = 0, checkpointIdx = 0, driftScore = 0, fuel = 100, comfort = 100, elapsed = 0, finished = false;
+  let route = null;
   let nitro = 60, nitroWasOn = false, shake = 0, redCooldown = 0, violations = 0;
   let session = null; // {kind:'mission'|'free'|'daily', daily?, time, weather}
   let cam = { x: C.WORLD.w / 2, y: C.WORLD.h / 2, zoom: 1, baseZoom: 1 };
@@ -155,16 +158,25 @@
   }
   const envTime = () => (session && session.time) || save.settings.time || 'day';
   const envWeather = () => (session && session.weather) || save.settings.weather || 'clear';
-  const isFree = () => session && session.kind === 'free';
+  const isTour = () => session?.kind === 'electric';
+  const isFree = () => session?.kind === 'free' || isTour();
+  const nextMission = () => C.LEVELS.find(lv => !save.stars[lv.id] && lv.id <= save.unlocked);
 
   function targetPoint() {
-    if (!level || isFree()) return null;
+    if (!level) return null;
+    if (isFree()) return session.waypoint;
     if (level.type === 'parking') return level.bay;
     if (level.checkpoints && checkpointIdx < level.checkpoints.length) return level.checkpoints[checkpointIdx];
     return null;
   }
   function objectiveText() {
-    if (isFree()) return 'Free Roam — explore the city, earn coins by distance';
+    if (isTour()) {
+      if (session.charging) return 'Charging at ' + session.charging.name;
+      if (session.charge <= 0) return 'Battery empty. Open the city map for roadside recovery.';
+      if (session.waypoint) return 'Stop at ' + session.waypoint.name;
+      return 'Use the city map to visit landmarks or find a charger';
+    }
+    if (isFree()) return session.waypoint ? 'Head to ' + session.waypoint.name : 'Explore the city and earn coins by distance';
     if (!level) return '';
     switch (level.type) {
       case 'parking': return 'Park inside the glowing bay and stop';
@@ -179,28 +191,40 @@
   }
 
   function startSession(lv, kind, daily) {
-    level = lv; finished = false; elapsed = 0; violations = 0; redCooldown = 0;
+    level = lv; finished = false; elapsed = 0; violations = 0; redCooldown = 0; simAccumulator = 0;
     session = { kind: kind || 'mission', daily: daily || null,
-      time: daily ? daily.mod.time : null, weather: daily ? daily.mod.weather : null, roamStart: save.stats.roamMeters, roamCoins: 0 };
-    const veh = C.applyUpgrades(currentVehicle(), save.upgrades);
+      time: daily?.mod.time || lv.timeOfDay, weather: daily?.mod.weather || lv.weather,
+      roamStart: save.stats.roamMeters, roamCoins: 0, waypoint: null, charge: 0, charging: null, tourCoins: 0 };
+    const veh = C.applyUpgrades(isTour() ? C.VEHICLES.find(v => v.id === 'ev') : currentVehicle(), save.upgrades);
+    if (isTour()) {
+      session.charge = 24;
+      session.waypoint = C.TOUR_PLACES.find(place => place.id === 'depot');
+    }
     car = C.makeCar(lv.start.x, lv.start.y, lv.start.a, veh);
     car.gripMul = envWeather() === 'rain' ? 0.82 : 1;
     car.wheelSpin = 0;
     traffic = C.makeTraffic(lv.traffic, lv.id + (kind === 'free' ? 500 : 0));
     cones = C.coneField(lv); skid = []; particles = [];
     timeLeft = lv.time; checkpointIdx = 0; driftScore = 0; nitro = 60;
+    shake = 0; nitroWasOn = false;
     fuel = lv.fuel || 100; comfort = 100;
-    cam.x = car.x; cam.y = car.y; cam.baseZoom = 1;
+    cam.x = car.x; cam.y = car.y; cam.baseZoom = 1; cam.zoom = 1;
     state = 'playing'; pendingAchievements = [];
     showScreen(null); $('hud').classList.remove('hidden');
-    $('hud-mode').textContent = (kind === 'daily' ? 'Daily · ' + daily.mod.name + ' · ' : '') + C.MODE_LABEL[lv.type] + ' · ' + lv.name;
+    $('hud-mode').textContent = isFree() ? lv.name : (kind === 'daily' ? 'Daily · ' + daily.mod.name + ' · ' : '') + C.MODE_LABEL[lv.type] + ' · ' + lv.name;
+    $('btn-map').classList.toggle('hidden', !isFree());
+    $('btn-pause-map').classList.toggle('hidden', !isFree());
+    $('nitro-hud').classList.toggle('hidden', isTour());
+    $('touch').classList.toggle('no-nitro', isTour());
+    updateHud(targetPoint());
     updateTouchVisibility(); ensureAudio();
-    toast(kind === 'free' ? 'Free Roam — drive anywhere' : lv.name + ' — ' + C.MODE_LABEL[lv.type], 1600);
+    if (engineOsc) engineOsc.type = veh.id === 'ev' ? 'sine' : 'sawtooth';
+    toast(isTour() ? 'First stop: charge at Central Depot' : isFree() ? 'Free Roam' : lv.name, 1600);
   }
   const startLevel = (lv) => startSession(lv, 'mission');
-  function startFreeRoam() {
-    startSession({ id: 0, name: 'Free Roam', type: 'free', time: 9999, traffic: 10, cones: 0, reward: 0,
-      start: { x: 1140, y: 1000, a: 0 }, checkpoints: [] }, 'free');
+  function startFreeRoam(electric = false) {
+    startSession({ id: 0, name: electric ? 'Electric Tour' : 'Free Roam', type: 'free', time: 9999, traffic: 10, cones: 0, reward: 0,
+      start: { x: electric ? 260 : 1140, y: 1000, a: 0 }, checkpoints: [] }, electric ? 'electric' : 'free');
   }
   function startDaily() {
     const daily = C.dailyChallenge(todayStr());
@@ -215,7 +239,8 @@
     if (isFree()) {
       coins = session.roamCoins; xpGain = Math.round(coins / 4);
       save.coins += coins; save.xp += xpGain; checkMetaAchievements(); persist(); sfx.win();
-      $('result-kicker').textContent = 'Free Roam complete';
+      coins += session.tourCoins;
+      $('result-kicker').textContent = isTour() ? 'Electric Tour complete' : 'Free Roam complete';
       $('result-title').textContent = 'Nice drive!';
     } else if (success) {
       const scored = C.scoreMission(level, Math.max(0, timeLeft), car.damage);
@@ -223,8 +248,8 @@
       if (level.type === 'vip' && comfort < 55) stars = Math.min(stars, 2);
       if (violations > 0) stars = Math.min(stars, 2);
       if (level.type === 'fuel') coins += Math.round(Math.max(0, fuel) * 0.8);
-      if (session.kind === 'daily' && !save.dailyDone[todayStr()]) {
-        coins += session.daily.mod.bonus; save.dailyDone[todayStr()] = true; unlock('daily');
+      if (session.kind === 'daily' && !save.dailyDone[session.daily.date]) {
+        coins += session.daily.mod.bonus; save.dailyDone[session.daily.date] = true; unlock('daily');
         reason += ' Daily bonus +' + session.daily.mod.bonus + ' coins.';
       }
       xpGain = 20 + stars * 25 + Math.round(coins / 10);
@@ -237,13 +262,14 @@
         save.unlocked = Math.max(save.unlocked, Math.min(C.LEVELS.length, level.id + 1));
       }
       const prevBest = save.bestTimes[level.id];
-      if (!prevBest || elapsed < prevBest) { save.bestTimes[level.id] = Math.round(elapsed * 10) / 10; bestNote = prevBest ? ' New best time!' : ''; }
+      const roundedTime = Math.round(elapsed * 10) / 10;
+      if (session.kind === 'mission' && (!prevBest || roundedTime < prevBest)) { save.bestTimes[level.id] = roundedTime; bestNote = prevBest ? ' New best time!' : ''; }
       unlock('first-win');
       if (stars === 3) unlock('perfect');
       if (car.damage < 0.5) unlock('clean');
       if (save.stats.parkingWins >= 3) unlock('park-pro');
       if (save.stats.driftWins >= 2) unlock('drift-king');
-      if (level.id === 24) unlock('champion');
+      if (level.id === 24 && session.kind === 'mission') unlock('champion');
       checkMetaAchievements(); persist(); sfx.win();
       $('result-kicker').textContent = session.kind === 'daily' ? 'Daily challenge complete' : 'Mission complete';
       $('result-title').textContent = stars === 3 ? 'Perfect driving!' : stars === 2 ? 'Clean driving!' : 'Mission done';
@@ -252,7 +278,7 @@
       $('result-kicker').textContent = 'Mission failed';
       $('result-title').textContent = 'Not this time';
     }
-    carArt('result-car-art', currentVehicle(), save.paint || currentVehicle().color, true);
+    carArt('result-car-art', car.veh);
     $('result-detail').textContent = reason + bestNote + (violations ? ' Red-light violations: ' + violations + '.' : '');
     [...$('result-stars').children].forEach((el, i) => { el.className = i < stars ? 'on' : ''; });
     $('result-stars').style.display = isFree() ? 'none' : '';
@@ -263,7 +289,7 @@
     $('result-ach').innerHTML = pendingAchievements.map(a =>
       '<div class="ach-line">Achievement: ' + a.name + ' — ' + a.desc + '</div>').join('');
     $('btn-next').style.display = success && !isFree() && session.kind === 'mission' && level.id < C.LEVELS.length ? '' : 'none';
-    $('btn-retry').textContent = isFree() ? 'Roam again' : 'Retry for 3 stars';
+    $('btn-retry').textContent = isTour() ? 'Tour again' : isFree() ? 'Roam again' : 'Retry mission';
     $('hud').classList.add('hidden');
     showScreen('result'); refreshWallets();
   }
@@ -282,30 +308,57 @@
   }
 
   /* ---------- update ---------- */
-  function update(dt, nowSec) {
+  function updateTour(dt) {
+    const stopped = Math.abs(car.speed) < 6;
+    const place = stopped && C.TOUR_PLACES.find(point => C.dist(car, point) < 55);
+    session.charging = place?.kind === 'charger' && !input.gas && session.charge < 100 ? place : null;
+    session.charge = C.batteryStep(session.charge, input, car.speed, dt, session.charging);
+    if (!place) return;
+    if (place.kind === 'landmark' && !save.discoveries.includes(place.id)) {
+      save.discoveries.push(place.id);
+      save.coins += C.TOUR_REWARD;
+      session.tourCoins += C.TOUR_REWARD;
+      persist(); sfx.checkpoint();
+      toast(place.name + ' discovered · +' + C.TOUR_REWARD + ' coins', 2000);
+    }
+    if (place === session.waypoint && (place.kind === 'landmark' || session.charge >= 100)) {
+      session.waypoint = null;
+      if (place.kind === 'charger') toast('Charge complete. Choose your next stop on the map.', 2400);
+    }
+  }
+
+  function update(dt) {
     // particles + skid always tick so menus/results stay alive
     for (const p of particles) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.grow * dt; }
     particles = particles.filter(p => p.life > 0);
     skid.forEach(s => s.life -= dt); skid = skid.filter(s => s.life > 0);
     if (state !== 'playing') return;
     elapsed += dt;
+    const signalTime = elapsed + 6;
     if (!isFree()) timeLeft -= dt;
     redCooldown = Math.max(0, redCooldown - dt);
     shake = Math.max(0, shake - dt * 26);
 
     // nitro
-    const wantNitro = input.nitro && nitro > 1;
+    const wantNitro = !isTour() && input.nitro && nitro > 1;
     if (wantNitro && !nitroWasOn && input.gas) { save.stats.nitroUses++; checkMetaAchievements(); }
     nitroWasOn = wantNitro;
     nitro = C.nitroStep(nitro, { nitro: wantNitro, gas: input.gas }, car, dt);
     const effInput = Object.assign({}, input, { nitro: wantNitro });
+    if (isTour() && session.charge <= 0) effInput.gas = false;
     if (save.settings.steering !== 'wheel') effInput.steerAnalog = null;
 
     const steerScale = save.settings.steer / 100;
-    const prevX = car.x, prevY = car.y, before = car.damage;
+    const prevX = car.x, prevY = car.y, before = car.damage, previousSpeed = car.speed;
     C.stepCar(car, effInput, dt);
     if (steerScale !== 1) car.a += car.steer * (steerScale - 1) * 1.4 * dt * Math.sign(car.speed || 1) * C.clamp(Math.abs(car.speed) / 130, 0, 1);
     car.wheelSpin = (car.wheelSpin || 0) + car.speed * dt / 9;
+    // Visually move the body over its axles as the suspension loads up.
+    const pitch = C.clamp((car.speed - previousSpeed) / Math.max(dt, 0.001) / 180, -2.2, 2.2);
+    const roll = -car.steer * C.clamp(Math.abs(car.speed) / 115, 0, 2.1);
+    const damping = 1 - Math.exp(-dt * 10);
+    car.pitch = C.lerp(car.pitch || 0, pitch, damping);
+    car.roll = C.lerp(car.roll || 0, roll, damping);
 
     if (isFree()) {
       const moved = Math.hypot(car.x - prevX, car.y - prevY) / 8; // metres
@@ -332,14 +385,19 @@
       }
       if (cone.fly > 0) { cone.x += Math.cos(cone.flyA) * 260 * cone.fly * dt; cone.y += Math.sin(cone.flyA) * 260 * cone.fly * dt; cone.fly -= dt * 2.2; }
     }
-    C.stepTraffic(traffic, dt, car, nowSec);
+    C.stepTraffic(traffic, dt, car, signalTime);
+    if (isTour()) updateTour(dt);
+    else if (isFree() && session.waypoint && C.inZone(car, session.waypoint, 55)) {
+      toast('Arrived at ' + session.waypoint.name, 1400);
+      session.waypoint = null;
+    }
 
     // red-light violation: crossing a junction centre against the light
     if (!isFree() && Math.abs(car.speed) > 70 && redCooldown <= 0) {
       for (const jx of C.ROADS_X) for (const jy of C.ROADS_Y) {
         if (Math.abs(car.x - jx) < 46 && Math.abs(car.y - jy) < 46) {
           const axis = Math.abs(Math.sin(car.a)) > 0.7 ? 'ns' : 'ew';
-          if (C.trafficLightState(nowSec, axis) === 'red') {
+          if (C.trafficLightState(signalTime, axis) === 'red') {
             violations++; timeLeft -= 3; redCooldown = 4; sfx.redlight();
             toast('Red light! −3s', 1400);
           }
@@ -402,17 +460,19 @@
     const look = 0.55;
     cam.x = C.lerp(cam.x, car.x + Math.cos(car.a) * car.speed * look * 0.35, C.clamp(dt * 3.2, 0, 1));
     cam.y = C.lerp(cam.y, car.y + Math.sin(car.a) * car.speed * look * 0.35, C.clamp(dt * 3.2, 0, 1));
-    const speedZoom = 1 - C.clamp(Math.abs(car.speed) / 1400, 0, 0.22);
+    const speedZoom = reducedMotion.matches ? 1 : 1 - C.clamp(Math.abs(car.speed) / 1400, 0, 0.22);
     cam.zoom = C.lerp(cam.zoom, cam.baseZoom * speedZoom, C.clamp(dt * 2.4, 0, 1));
     if (engineOsc && save.settings.sound) {
-      engineOsc.frequency.value = 52 + Math.abs(car.speed) * 0.42 + (input.gas ? 16 : 0) + (wantNitro ? 34 : 0);
-      engineGain.gain.value = 0.028 + Math.abs(car.speed) / 9000;
+      const speed = Math.abs(car.speed), electric = car.veh.id === 'ev';
+      engineOsc.frequency.value = electric ? 100 + speed * 1.4 : 52 + speed * 0.42 + (input.gas ? 16 : 0) + (wantNitro ? 34 : 0);
+      engineGain.gain.value = electric ? Math.min(0.018, speed / 16000) : 0.028 + speed / 9000;
       if (roadGain) roadGain.gain.value = Math.min(0.075, Math.abs(car.speed) / 5200) * (envWeather() === 'rain' ? 1.5 : 1);
     }
     updateHud(targetPoint());
   }
 
   function updateHud(target) {
+    route = target ? C.roadRoute(car, target) : null;
     $('hud-time').textContent = isFree() ? fmtTime(elapsed) : fmtTime(timeLeft);
     $('hud-time').className = !isFree() && timeLeft < 12 ? 'low' : '';
     $('hud-objective').textContent = objectiveText();
@@ -426,20 +486,28 @@
     const gear = $('hud-gear'); gear.textContent = car.gear; gear.className = 'gear' + (car.gear === 'R' ? ' reverse' : '');
     $('touch-gear').textContent = car.gear === 'D' ? 'R' : 'D';
     let pct = 0, label = '';
-    if (isFree()) { pct = C.clamp((save.stats.roamMeters - session.roamStart) / 20, 0, 100); label = 'Roamed ' + Math.round(save.stats.roamMeters - session.roamStart) + ' m · +' + session.roamCoins + ' coins banked on exit'; }
+    if (isTour()) {
+      pct = session.charge;
+      label = (session.charging ? 'Charging ' : 'Battery ') + Math.ceil(session.charge) + '% · ' + save.discoveries.length + '/3 landmarks';
+    } else if (isFree()) { pct = C.clamp((save.stats.roamMeters - session.roamStart) / 20, 0, 100); label = 'Roamed ' + Math.round(save.stats.roamMeters - session.roamStart) + ' m · +' + session.roamCoins + ' coins banked on exit'; }
     else if (level.type === 'drift') { pct = C.clamp(driftScore / level.driftTarget * 100, 0, 100); label = 'Drift ' + driftScore.toFixed(1) + ' / ' + level.driftTarget + 's'; }
     else if (level.type === 'fuel') { pct = fuel; label = 'Fuel ' + Math.round(fuel) + '%'; }
     else if (level.type === 'vip') { pct = comfort; label = 'Passenger comfort ' + Math.round(comfort) + '%'; }
-    else if (level.type === 'parking') { const q = C.parkQuality(car, level.bay); pct = C.clamp(100 - q.dist / 4, 0, 100); label = q.dist < 60 ? (Math.abs(car.speed) >= 9 ? 'In the bay — stop fully' : q.align >= 0.38 ? 'Straighten the car' : 'Hold it…') : Math.round(q.dist / 8) + ' m to the bay'; }
+    else if (level.type === 'parking') {
+      const q = C.parkQuality(car, level.bay);
+      pct = C.clamp(100 - q.dist / 4, 0, 100);
+      label = q.dist >= 60 ? Math.round(q.dist / 8) + ' m to the bay' : q.align >= 0.38 ? 'Straighten the car' : !q.inside ? 'Fit the whole car inside' : 'Stop fully';
+    }
     else if (level.checkpoints) { pct = checkpointIdx / level.checkpoints.length * 100; label = (level.type === 'delivery' ? 'Drop-off ' : 'Checkpoint ') + Math.min(checkpointIdx + 1, level.checkpoints.length) + ' / ' + level.checkpoints.length; }
     $('hud-meter').style.width = pct + '%';
     $('hud-meter-label').textContent = label;
     const arrow = $('guide-arrow');
-    if (target) {
+    if (route) {
       arrow.style.display = '';
-      const ang = Math.atan2(target.y - car.y, target.x - car.x) - car.a;
+      const next = route.points.find(p => C.dist(car, p) > 28) || target;
+      const ang = Math.atan2(next.y - car.y, next.x - car.x) - car.a;
       arrow.querySelector('svg').style.transform = 'rotate(' + (ang * 180 / Math.PI + 90) + 'deg)';
-      $('guide-dist').textContent = Math.round(C.dist(car, target) / 8) + ' m';
+      $('guide-dist').textContent = Math.round(route.distance / 8) + ' m';
     } else arrow.style.display = 'none';
   }
 
@@ -455,9 +523,32 @@
     return 'rgb(' + Math.round(r) + ',' + Math.round(g) + ',' + Math.round(b) + ')';
   }
   /* Detailed top-down car. opts: {steer, spin, brake, reverse, indicator, night, player, truck} */
+  // Glass start and length, roof depth, nose/tail taper and axle positions
+  // are fractions so the same silhouettes scale up for the garage preview.
+  const bodyProfiles = {
+    hatch: { glass: [-0.32, 0.63, 0.36], taper: [0.14, 0.08], axles: [-0.29, 0.32] },
+    sedan: { glass: [-0.29, 0.52, 0.30], taper: [0.12, 0.12], axles: [-0.29, 0.28] },
+    coupe: { glass: [-0.21, 0.49, 0.24], taper: [0.16, 0.13], axles: [-0.30, 0.31] },
+    truck: { glass: [-0.36, 0.43, 0.31], taper: [0.06, 0.03], axles: [-0.30, 0.30] },
+    ev: { glass: [-0.34, 0.63, 0.36], taper: [0.18, 0.16], axles: [-0.31, 0.31] },
+    gt: { glass: [-0.22, 0.43, 0.23], taper: [0.21, 0.10], axles: [-0.31, 0.30] },
+  };
+
   function drawCarShape(g, x, y, a, w, h, body, accent, opts) {
     opts = opts || {};
     g.save(); g.translate(x, y); g.rotate(a + Math.PI / 2);
+    const profile = bodyProfiles[opts.model] || bodyProfiles.sedan;
+    const [glassStart, glassLength, roofDepth] = profile.glass;
+    const [nose, tail] = profile.taper.map(value => value * w);
+    const halfW = w / 2, halfH = h / 2;
+    const outline = () => {
+      g.beginPath(); g.moveTo(-halfW + nose, -halfH);
+      g.lineTo(halfW - nose, -halfH); g.quadraticCurveTo(halfW, -halfH, halfW, -halfH + 12);
+      g.lineTo(halfW, halfH - 10); g.quadraticCurveTo(halfW, halfH, halfW - tail, halfH);
+      g.lineTo(-halfW + tail, halfH); g.quadraticCurveTo(-halfW, halfH, -halfW, halfH - 10);
+      g.lineTo(-halfW, -halfH + 12); g.quadraticCurveTo(-halfW, -halfH, -halfW + nose, -halfH);
+      g.closePath();
+    };
     const night = opts.night;
     if (night) { // headlight cones (drawn under body, ahead = -y)
       const grad = g.createLinearGradient(0, -h / 2, 0, -h / 2 - 190);
@@ -479,28 +570,34 @@
       g.restore();
     };
     const steerA = (opts.steer || 0) * 0.42;
-    wheel(-w / 2 + 1, -h / 2 + 13, steerA); wheel(w / 2 - 1, -h / 2 + 13, steerA);
-    wheel(-w / 2 + 1, h / 2 - 13, 0); wheel(w / 2 - 1, h / 2 - 13, 0);
+    wheel(-halfW, h * profile.axles[0], steerA); wheel(halfW, h * profile.axles[0], steerA);
+    wheel(-halfW, h * profile.axles[1], 0); wheel(halfW, h * profile.axles[1], 0);
+    g.translate(opts.roll || 0, opts.pitch || 0);
     // body with gradient shading
     const bg = g.createLinearGradient(-w / 2, 0, w / 2, 0);
     bg.addColorStop(0, shade(body, 0.72)); bg.addColorStop(0.32, shade(body, 1.14));
     bg.addColorStop(0.55, body); bg.addColorStop(1, shade(body, 0.66));
-    g.fillStyle = bg; roundRect(g, -w / 2, -h / 2, w, h, 11); g.fill();
-    g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1.4; roundRect(g, -w / 2, -h / 2, w, h, 11); g.stroke();
-    // hood + trunk shading, racing stripe
-    g.fillStyle = 'rgba(255,255,255,.13)'; roundRect(g, -w / 2 + 4, -h / 2 + 3, w - 8, h * 0.2, 7); g.fill();
-    g.fillStyle = accent; g.globalAlpha = 0.9;
-    g.fillRect(-3.5, -h / 2 + 2, 7, h - 4); g.globalAlpha = 1;
+    g.fillStyle = bg; outline(); g.fill();
+    g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 1.4; g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.13)'; roundRect(g, -halfW + 5, -halfH + 5, w - 10, h * (0.39 + glassStart), 4); g.fill();
+    if (opts.model === 'gt') { g.fillStyle = accent; g.fillRect(-1.5, -halfH + 4, 3, h - 8); }
     // cabin / glasshouse
     const glass = g.createLinearGradient(0, -h * 0.36, 0, h * 0.3);
     glass.addColorStop(0, night ? '#2b4a68' : '#7fb2d9'); glass.addColorStop(0.5, '#182b3d'); glass.addColorStop(1, '#223d55');
-    g.fillStyle = glass; roundRect(g, -w / 2 + 4.5, -h * 0.34, w - 9, h * 0.58, 8); g.fill();
-    g.fillStyle = shade(body, 0.92); roundRect(g, -w / 2 + 6, -h * 0.13, w - 12, h * 0.3, 6); g.fill(); // roof
-    g.fillStyle = 'rgba(255,255,255,.20)'; roundRect(g, -w / 2 + 7, -h * 0.32, w * 0.34, h * 0.16, 5); g.fill(); // windshield glint
+    const glassY = h * glassStart;
+    g.fillStyle = glass; roundRect(g, -halfW + 4, glassY, w - 8, h * glassLength, 6); g.fill();
+    g.fillStyle = opts.model === 'ev' ? '#26394b' : shade(body, 0.92);
+    roundRect(g, -halfW + 6, glassY + h * 0.13, w - 12, h * roofDepth, 4); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.22)'; roundRect(g, -halfW + 7, glassY + 2, w * 0.40, 4, 2); g.fill();
+    if (opts.model === 'truck') {
+      g.fillStyle = '#22282e'; roundRect(g, -halfW + 4, h * 0.12, w - 8, h * 0.31, 2); g.fill();
+      g.fillStyle = '#444c55';
+      for (let rail = -halfW + 8; rail < halfW - 5; rail += 5) g.fillRect(rail, h * 0.15, 1, h * 0.24);
+    }
     const sheen = g.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
     sheen.addColorStop(0, 'rgba(255,255,255,.20)'); sheen.addColorStop(0.38, 'rgba(255,255,255,0)');
     sheen.addColorStop(0.72, 'rgba(0,0,0,.14)'); sheen.addColorStop(1, 'rgba(255,255,255,.08)');
-    g.fillStyle = sheen; roundRect(g, -w / 2, -h / 2, w, h, 11); g.fill(); // photographic clear-coat reflection
+    g.fillStyle = sheen; outline(); g.fill();
     // door seams, handles, shark-fin antenna, DRL strip (v3 detail)
     g.strokeStyle = 'rgba(5,12,22,.35)'; g.lineWidth = 1.3;
     for (const dy of [-h * 0.05, h * 0.22]) { g.beginPath(); g.moveTo(-w / 2 + 2, dy); g.lineTo(-w / 2 + 7, dy); g.moveTo(w / 2 - 7, dy); g.lineTo(w / 2 - 2, dy); g.stroke(); }
@@ -511,7 +608,8 @@
     g.fillStyle = shade(body, 0.8);
     roundRect(g, -w / 2 - 4, -h * 0.3, 5, 8, 2); g.fill(); roundRect(g, w / 2 - 1, -h * 0.3, 5, 8, 2); g.fill();
     // grille + lights
-    g.fillStyle = '#111827'; roundRect(g, -w / 2 + 7, -h / 2 + 1.5, w - 14, 4.5, 2); g.fill();
+    g.fillStyle = opts.model === 'ev' ? shade(body, 0.82) : '#111827';
+    roundRect(g, -halfW + 8, -halfH + 2, w - 16, 4, 2); g.fill();
     const headGlow = night ? '#fff3b0' : '#fff7c2';
     g.fillStyle = headGlow;
     roundRect(g, -w / 2 + 3, -h / 2 + 1, 8, 4.5, 2); g.fill(); roundRect(g, w / 2 - 11, -h / 2 + 1, 8, 4.5, 2); g.fill();
@@ -527,14 +625,22 @@
       g.fillRect(ix, -h / 2 + 6, 5, 5); g.fillRect(ix, h / 2 - 11, 5, 5); g.shadowBlur = 0;
     }
     // spoiler for sporty cars
-    if (opts.spoiler) { g.fillStyle = '#111827'; roundRect(g, -w / 2 - 2, h / 2 - 9, w + 4, 6, 3); g.fill(); }
-    if (opts.player) { g.strokeStyle = 'rgba(255,210,63,.95)'; g.lineWidth = 2.5; roundRect(g, -w / 2 - 4, -h / 2 - 4, w + 8, h + 8, 13); g.stroke(); }
+    if (opts.model === 'gt' || opts.model === 'coupe') {
+      const wing = opts.model === 'gt' ? halfW + 1 : halfW - 3;
+      g.fillStyle = '#111827'; roundRect(g, -wing, halfH - 9, wing * 2, 4, 2); g.fill();
+    }
+    if (opts.player) {
+      // Small locator dots keep the player visible without outlining the body.
+      g.fillStyle = '#ffd23f'; g.fillRect(-halfW - 9, -1, 3, 3); g.fillRect(halfW + 6, -1, 3, 3);
+    }
     g.restore();
   }
   const playerOpts = () => ({
     steer: car.steer, spin: car.wheelSpin || 0, brake: input.brake, reverse: car.gear === 'R' && input.gas,
-    indicator: input.left ? -1 : input.right ? 1 : 0, night: envTime() !== 'day', player: true,
-    spoiler: car.veh.id === 'coupe' || car.veh.id === 'gt',
+    indicator: Math.abs(car.steer) > 0.35 ? Math.sign(car.steer) : 0,
+    night: envTime() !== 'day', player: true, model: car.veh.id,
+    roll: reducedMotion.matches ? 0 : car.roll,
+    pitch: reducedMotion.matches ? 0 : car.pitch,
   });
 
   function drawTrafficLight(x, y, nowSec) {
@@ -555,7 +661,7 @@
   }
 
   function drawWorld(now) {
-    const nowSec = now / 1000;
+    const nowSec = state === 'menu' ? now / 1000 : elapsed + 6;
     const time = envTime(), weather = envWeather();
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     const inGame = car && state !== 'menu';
@@ -564,7 +670,8 @@
     const grass = time === 'night' ? '#2e4a33' : time === 'dusk' ? '#6d8a52' : '#79a86b';
     ctx.fillStyle = grass; ctx.fillRect(0, 0, W, H);
     ctx.save();
-    const shX = shake ? (Math.random() - 0.5) * shake : 0, shY = shake ? (Math.random() - 0.5) * shake : 0;
+    const cameraShake = reducedMotion.matches ? 0 : shake;
+    const shX = cameraShake ? (Math.random() - 0.5) * cameraShake : 0, shY = cameraShake ? (Math.random() - 0.5) * cameraShake : 0;
     ctx.translate(W / 2 + shX, H / 2 + shY); ctx.scale(zoom, zoom); ctx.translate(-focus.x, -focus.y);
     const view = { x: focus.x - W / zoom / 2 - 90, y: focus.y - H / zoom / 2 - 90, w: W / zoom + 180, h: H / zoom + 180 };
     const visible = (x, y, w, h) => x + w > view.x && y + h > view.y && x < view.x + view.w && y < view.y + view.h;
@@ -672,14 +779,32 @@
       ctx.beginPath(); ctx.arc(s.x, s.y, 5.5, 0, 7); ctx.fill();
     }
 
+    if (inGame && isFree()) {
+      for (const place of C.TOUR_PLACES) {
+        if (place.kind === 'charger' && !isTour()) continue;
+        if (!visible(place.x - 100, place.y - 100, 200, 200)) continue;
+        const selected = place === session.waypoint;
+        const color = place.kind === 'charger' ? '#7dd3fc' : '#ffd28c';
+        ctx.beginPath(); ctx.arc(place.x, place.y, 52, 0, Math.PI * 2);
+        ctx.strokeStyle = color; ctx.lineWidth = selected ? 4 : 2; ctx.stroke();
+        if (selected) drawBeacon(place.x, place.y, now, color);
+        ctx.textAlign = 'center'; ctx.font = '700 16px system-ui';
+        const label = place.name + (place.kind === 'charger' ? ' · Charge' : '');
+        const width = ctx.measureText(label).width;
+        ctx.fillStyle = '#121a23'; ctx.fillRect(place.x - width / 2 - 8, place.y + 57, width + 16, 24);
+        ctx.fillStyle = color; ctx.fillText(label, place.x, place.y + 74);
+      }
+    }
     if (level && state !== 'menu') {
       const pulse = 1 + Math.sin(now / 280) * 0.08;
       if (level.type === 'parking' && !isFree()) {
         ctx.save(); ctx.translate(level.bay.x, level.bay.y); ctx.rotate(level.bay.a + Math.PI / 2);
         const q = car ? C.parkQuality(car, level.bay) : null;
-        const good = q && q.dist < 60 && q.align < 0.38;
-        ctx.fillStyle = good ? 'rgba(34,197,94,.38)' : 'rgba(25,181,166,.30)'; roundRect(ctx, -34, -52, 68, 104, 10); ctx.fill();
-        ctx.strokeStyle = good ? '#22c55e' : '#19b5a6'; ctx.lineWidth = 4; ctx.setLineDash([12, 8]); roundRect(ctx, -34, -52, 68, 104, 10); ctx.stroke(); ctx.setLineDash([]);
+        const good = q && q.inside && q.align < 0.38;
+        const { w, h } = C.PARKING_BAY;
+        roundRect(ctx, -w / 2, -h / 2, w, h, 5);
+        ctx.fillStyle = good ? 'rgba(34,197,94,.38)' : 'rgba(25,181,166,.30)'; ctx.fill();
+        ctx.strokeStyle = good ? '#22c55e' : '#19b5a6'; ctx.lineWidth = 4; ctx.setLineDash([12, 8]); ctx.stroke(); ctx.setLineDash([]);
         ctx.fillStyle = '#ffffff'; ctx.font = '900 44px system-ui'; ctx.textAlign = 'center'; ctx.fillText('P', 0, 16);
         ctx.restore();
         drawBeacon(level.bay.x, level.bay.y, now, '#19b5a6');
@@ -761,6 +886,7 @@
     mctx.fillStyle = '#3d4652';
     for (const x of C.ROADS_X) mctx.fillRect(x * sx - 3.5, 0, 7, mini.height);
     for (const y of C.ROADS_Y) mctx.fillRect(0, y * sy - 3.5, mini.width, 7);
+    drawRoute(mctx, sx, sy, 2.5);
     const target = targetPoint();
     if (target) {
       const r = 5 + Math.sin(now / 240) * 1.6;
@@ -774,25 +900,102 @@
     mctx.strokeStyle = '#0b1e33'; mctx.stroke(); mctx.restore();
   }
 
+  function drawRoute(g, sx, sy, width) {
+    if (!route) return;
+    g.beginPath(); g.moveTo(car.x * sx, car.y * sy);
+    for (const point of route.points) g.lineTo(point.x * sx, point.y * sy);
+    g.lineJoin = 'round'; g.strokeStyle = '#73f3df'; g.lineWidth = width; g.stroke();
+  }
+
+  function renderCityMap() {
+    const map = $('city-map');
+    const g = map.getContext('2d');
+    const sx = map.width / C.WORLD.w, sy = map.height / C.WORLD.h;
+    g.fillStyle = '#243c3c'; g.fillRect(0, 0, map.width, map.height);
+    for (const block of blocks) {
+      g.fillStyle = block.park ? '#314f43' : '#344651';
+      g.fillRect(block.x * sx, block.y * sy, block.w * sx, block.h * sy);
+    }
+    g.fillStyle = '#141e27';
+    for (const x of C.ROADS_X) g.fillRect((x - C.ROAD_W / 2) * sx, 0, C.ROAD_W * sx, map.height);
+    for (const y of C.ROADS_Y) g.fillRect(0, (y - C.ROAD_W / 2) * sy, map.width, C.ROAD_W * sy);
+    drawRoute(g, sx, sy, 5);
+    g.save(); g.translate(car.x * sx, car.y * sy); g.rotate(car.a);
+    g.beginPath(); g.moveTo(13, 0); g.lineTo(-9, -9); g.lineTo(-5, 0); g.lineTo(-9, 9); g.closePath();
+    g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#111821'; g.stroke(); g.restore();
+    $('city-map-charge').textContent = isTour() ? 'Battery ' + Math.ceil(session.charge) + '%' : 'Free Roam';
+    $('map-legend-charge').classList.toggle('hidden', !isTour());
+    $('btn-map-clear').disabled = !session.waypoint;
+    $('btn-map-recover').classList.toggle('hidden', !isTour() || session.charge > 0);
+    for (const pin of $('city-map-pins').children) {
+      pin.setAttribute('aria-pressed', pin.dataset.place === session.waypoint?.id);
+    }
+    const point = session.waypoint;
+    $('city-map-route').textContent = point ? point.name + ' · ' + Math.round(route.distance / 8) + ' m by road' +
+      (isTour() && point.kind === 'charger' ? ' · Stop and release the accelerator to charge.' : '') :
+      'Choose a destination to set a route.';
+  }
+
+  function openCityMap() {
+    if (!isFree() || !['playing', 'paused'].includes(state)) return;
+    pauseGame();
+    const pins = $('city-map-pins'); pins.replaceChildren();
+    for (const place of C.TOUR_PLACES) {
+      if (place.kind === 'charger' && !isTour()) continue;
+      const button = document.createElement('button');
+      const visited = isTour() && save.discoveries.includes(place.id);
+      button.className = 'map-pin ' + place.kind + (visited ? ' discovered' : '');
+      button.dataset.place = place.id;
+      button.style.left = (place.x / C.WORLD.w * 100) + '%';
+      button.style.top = (place.y / C.WORLD.h * 100) + '%';
+      button.textContent = place.pin;
+      button.title = place.name + (place.kind === 'charger' ? ' charger' : visited ? ' · Discovered' : '');
+      button.setAttribute('aria-label', button.title);
+      button.addEventListener('click', () => setWaypoint(place));
+      pins.append(button);
+    }
+    showScreen('city-map');
+    renderCityMap();
+    $('btn-map-close').focus();
+  }
+
+  function setWaypoint(point) {
+    session.waypoint = point;
+    updateHud(targetPoint());
+    renderCityMap();
+  }
+
+  function resumeDrive() {
+    state = 'playing'; showScreen(null); $('hud').classList.remove('hidden');
+  }
+
   /* ---------- loop ---------- */
-  let last = performance.now();
+  const SIM_STEP = 1 / 60;
+  let last = performance.now(), simAccumulator = 0;
   function frame(now) {
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
     if (state === 'menu') {
       if (traffic.length === 0) traffic = C.makeTraffic(10, 99);
       C.stepTraffic(traffic, dt, null, now / 1000);
     }
-    update(dt, now / 1000);
+    if (state === 'playing') {
+      simAccumulator += dt;
+      while (simAccumulator >= SIM_STEP && state === 'playing') {
+        simAccumulator -= SIM_STEP;
+        update(SIM_STEP);
+      }
+    } else simAccumulator = 0;
     drawWorld(now);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
   /* ---------- screens / UI ---------- */
-  const screens = ['home', 'levels', 'garage', 'achievements', 'how', 'settings', 'brief', 'pause', 'result'];
+  const screens = ['home', 'levels', 'garage', 'achievements', 'how', 'settings', 'brief', 'pause', 'city-map', 'result'];
   function showScreen(name) {
     screens.forEach(s => $('screen-' + s).classList.toggle('hidden', s !== name));
-    if (name) state = name === 'pause' ? 'paused' : (state === 'playing' && name === 'result' ? 'result' : 'menu');
+    if (name) state = name === 'pause' || name === 'city-map' ? 'paused' : name === 'result' ? 'result' : 'menu';
+    if (name === 'city-map') $('hud').classList.add('hidden');
     if (name === 'levels') renderLevels();
     if (name === 'garage') renderGarage();
     if (name === 'achievements') renderAchievements();
@@ -811,6 +1014,10 @@
     $('daily-label').textContent = save.dailyDone[todayStr()] ? 'Done today — replay for fun' :
       daily.mod.name + ': ' + dlv.name + ' · +' + daily.mod.bonus;
     $('garage-label').textContent = currentVehicle().name + ' · ' + save.owned.length + '/6 cars';
+    $('electric-label').textContent = save.discoveries.length ? save.discoveries.length + '/3 landmarks discovered' : 'Drive the Volt EV · Visit 3 landmarks';
+    const next = nextMission();
+    $('btn-continue').hidden = !next;
+    if (next) $('btn-continue').textContent = (next.id === 1 ? 'Start ' : 'Continue · ') + next.name;
   }
   function drawHero() {
     const v = currentVehicle();
@@ -905,10 +1112,18 @@
   }
   function drawShowroom() {
     const v = currentVehicle();
-    carArt('showroom-car-art', v, save.paint || v.color, true);
+    carArt('showroom-car-art', v);
     $('showroom-name').textContent = v.name;
     $('showroom-desc').textContent = v.desc;
-    $('showroom-stats').innerHTML = statBars(v);
+    $('showroom-stats').innerHTML = statBars(C.applyUpgrades(v, save.upgrades));
+    const preview = $('paint-preview');
+    const g = preview.getContext('2d');
+    const paint = save.paint || v.color;
+    g.clearRect(0, 0, preview.width, preview.height);
+    g.save(); g.translate(preview.width / 2, preview.height / 2); g.scale(2, 2);
+    drawCarShape(g, 0, 0, -Math.PI / 2 + 0.28, v.w, v.h, paint, v.accent, { model: v.id });
+    g.restore();
+    preview.setAttribute('aria-label', v.name + ' in-game paint preview, ' + paint);
   }
   function renderGarage() {
     drawShowroom();
@@ -936,7 +1151,14 @@
       const b = document.createElement('button');
       b.className = 'paint' + ((save.paint || currentVehicle().color) === col ? ' selected' : '');
       b.style.background = col; b.setAttribute('aria-label', 'Paint ' + col);
-      b.addEventListener('click', () => { save.paint = col; persist(); sfx.click(); renderGarage(); });
+      b.setAttribute('aria-pressed', b.classList.contains('selected'));
+      b.addEventListener('click', () => {
+        save.paint = col; persist(); sfx.click(); drawShowroom();
+        for (const swatch of paints.children) {
+          swatch.classList.toggle('selected', swatch === b);
+          swatch.setAttribute('aria-pressed', swatch === b);
+        }
+      });
       paints.appendChild(b);
     });
     const ups = $('upgrade-list'); ups.innerHTML = '';
@@ -988,7 +1210,9 @@
   /* ---------- wiring ---------- */
   document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { sfx.click(); $('hud').classList.add('hidden'); showScreen(b.dataset.go); }));
   $('btn-play').addEventListener('click', () => { ensureAudio(); sfx.click(); showScreen('levels'); });
+  $('btn-continue').addEventListener('click', () => { const next = nextMission(); if (next) { ensureAudio(); openBrief(next); } });
   $('btn-free').addEventListener('click', () => { ensureAudio(); sfx.click(); startFreeRoam(); });
+  $('btn-electric').addEventListener('click', () => { ensureAudio(); sfx.click(); startFreeRoam(true); });
   $('btn-daily').addEventListener('click', () => { ensureAudio(); sfx.click(); startDaily(); });
   $('btn-garage').addEventListener('click', () => { ensureAudio(); sfx.click(); showScreen('garage'); });
   $('btn-achievements').addEventListener('click', () => { sfx.click(); showScreen('achievements'); });
@@ -996,11 +1220,30 @@
   $('btn-settings').addEventListener('click', () => { applySettings(); showScreen('settings'); });
   $('btn-start').addEventListener('click', () => { sfx.click(); startLevel(briefLevel); });
   $('btn-pause').addEventListener('click', pauseGame);
-  $('btn-resume').addEventListener('click', () => { state = 'playing'; showScreen(null); });
+  $('btn-resume').addEventListener('click', resumeDrive);
+  $('btn-map').addEventListener('click', openCityMap);
+  $('btn-pause-map').addEventListener('click', openCityMap);
+  $('btn-map-close').addEventListener('click', resumeDrive);
+  $('btn-map-clear').addEventListener('click', () => setWaypoint(null));
+  $('btn-map-recover').addEventListener('click', () => {
+    if (!isTour() || session.charge > 0) return;
+    const chargers = C.TOUR_PLACES.filter(place => place.kind === 'charger');
+    const station = chargers.reduce((nearest, place) => C.dist(car, place) < C.dist(car, nearest) ? place : nearest);
+    car.x = cam.x = station.x; car.y = cam.y = station.y;
+    car.speed = 0; input.gas = false;
+    session.charge = 5;
+    setWaypoint(station);
+    resumeDrive();
+    toast('Recovered to ' + station.name + '. Stay put to charge.', 2000);
+  });
   $('btn-restart').addEventListener('click', () => level && restartCurrent());
   $('btn-pause-restart').addEventListener('click', () => level && restartCurrent());
   $('btn-quit').addEventListener('click', () => {
-    if (isFree() && !finished) { endMission(true, 'You roamed ' + Math.round(save.stats.roamMeters - session.roamStart) + ' m around the city.'); return; }
+    if (isFree() && !finished) {
+      const distance = Math.round(save.stats.roamMeters - session.roamStart);
+      endMission(true, 'You drove ' + distance + ' m.' + (isTour() ? ' Tour discoveries: ' + save.discoveries.length + '/3.' : ''));
+      return;
+    }
     $('hud').classList.add('hidden'); if (engineGain) engineGain.gain.value = 0; if (roadGain) roadGain.gain.value = 0; showScreen('levels');
   });
   $('btn-retry').addEventListener('click', () => level && restartCurrent());
@@ -1019,15 +1262,17 @@
   $('set-weather').addEventListener('change', e => { save.settings.weather = e.target.value; persist(); if (car) car.gripMul = e.target.value === 'rain' ? 0.82 : 1; });
   $('set-steering').addEventListener('change', e => { save.settings.steering = e.target.value; persist(); updateTouchVisibility(); });
   function restartCurrent() {
-    if (isFree()) startFreeRoam();
+    if (isFree()) startFreeRoam(isTour());
     else if (session && session.kind === 'daily') startSession(level, 'daily', session.daily);
     else startLevel(level);
   }
   function pauseGame() {
     if (state === 'playing') {
       if (engineGain) engineGain.gain.value = 0; if (roadGain) roadGain.gain.value = 0;
-      $('pause-sub').textContent = isFree() ? 'Free Roam · ' + Math.round(save.stats.roamMeters - session.roamStart) + ' m driven' :
+      $('pause-sub').textContent = isFree() ? level.name + ' · ' + Math.round(save.stats.roamMeters - session.roamStart) + ' m driven' :
         level.name + ' · ' + C.MODE_LABEL[level.type] + ' · ' + fmtTime(timeLeft) + ' left';
+      $('btn-pause-restart').textContent = isFree() ? 'Restart drive' : 'Restart mission';
+      $('btn-quit').textContent = isFree() ? 'Finish drive' : 'Quit to mission map';
       showScreen('pause');
     }
   }
@@ -1041,12 +1286,16 @@
 
   const KEYMAP = { ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'hand', ShiftLeft: 'nitro', ShiftRight: 'nitro' };
   window.addEventListener('keydown', (e) => {
-    if (KEYMAP[e.code]) { input[KEYMAP[e.code]] = true; if (state === 'playing') e.preventDefault(); }
+    if (KEYMAP[e.code] && state === 'playing') { input[KEYMAP[e.code]] = true; e.preventDefault(); }
     if (e.repeat) return;
-    if (e.code === 'KeyG') toggleGear();
+    if (e.code === 'KeyG' && state === 'playing') toggleGear();
     if (e.code === 'KeyH' && state === 'playing') horn();
     if (e.code === 'KeyC' && state === 'playing') cycleCamera();
-    if (e.code === 'KeyP' || e.code === 'Escape') { if (state === 'playing') pauseGame(); else if (state === 'paused') { state = 'playing'; showScreen(null); } }
+    if (e.code === 'KeyM' && isFree()) {
+      if (!$('screen-city-map').classList.contains('hidden')) resumeDrive();
+      else openCityMap();
+    }
+    if (e.code === 'KeyP' || e.code === 'Escape') { if (state === 'playing') pauseGame(); else if (state === 'paused') resumeDrive(); }
     if (e.code === 'KeyR' && level && (state === 'playing' || state === 'paused' || state === 'result')) restartCurrent();
   });
   window.addEventListener('keyup', (e) => { if (KEYMAP[e.code]) input[KEYMAP[e.code]] = false; });
@@ -1074,14 +1323,22 @@
     wheel.addEventListener('pointerdown', (e) => { dragging = true; ensureAudio(); wheel.setPointerCapture(e.pointerId); setFromEvent(e); e.preventDefault(); });
     wheel.addEventListener('pointermove', (e) => { if (dragging) setFromEvent(e); });
     const release = () => {
-      dragging = false; input.steerAnalog = 0;
+      dragging = false; input.steerAnalog = null;
       wheel.querySelector('svg').style.transform = 'rotate(0deg)';
       wheel.setAttribute('aria-valuenow', '0');
     };
     wheel.addEventListener('pointerup', release); wheel.addEventListener('pointercancel', release);
+    wheel.addEventListener('lostpointercapture', release);
+    window.addEventListener('blur', release);
     wheel.addEventListener('contextmenu', e => e.preventDefault());
   })();
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
+  function releaseControls() {
+    for (const key of Object.keys(input)) input[key] = key === 'steerAnalog' ? null : false;
+    document.querySelectorAll('.touch-btn.pressed').forEach(btn => btn.classList.remove('pressed'));
+    pauseGame();
+  }
+  window.addEventListener('blur', releaseControls);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseControls(); });
 
   /* speedometer dial ticks */
   (function buildDial() {

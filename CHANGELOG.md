@@ -1,5 +1,23 @@
 # Changelog
 
+## v4.3.0
+
+- Add Electric Tour, a free-to-try Volt EV with battery use, regenerative braking, three chargers, and roadside recovery.
+- Discover three landmarks and earn a one-time reward at each. The city map and route picker also work in Free Roam.
+- Open the next unfinished campaign mission directly from Home.
+- Run driving simulation at 60 fixed steps per second. Traffic follows its lane, queues behind cars, and shows brake lights when slowing. Signals restart at the same phase on retry.
+- Use a quieter motor sound for the Volt EV, keep Daily results out of campaign records, and award the daily bonus for the date the session started.
+- Add repository checks in GitHub Actions and document the tour, controls, and roadmap.
+
+## v4.2.0
+
+- Add model-specific in-game vehicles and an interactive garage paint preview.
+- Guide drivers along streets with a minimap route and turn-aware arrow.
+- Make braking stop at zero, with longer stops in rain. Require the full car to fit inside the parking bay.
+- Apply the advertised night and rain conditions to Night Park and Rain Drift.
+- Fit the driving controls on narrow phones and reduce camera motion when requested by the device.
+- Add a gameplay capture, a shorter README, and a prioritized development roadmap.
+
 ## v4.1.0 — 2026-12-30
 - Photo cohesion polish after live visual check: all 6 car photos
   re-cropped tighter to a uniform 16:10 (license plates, background

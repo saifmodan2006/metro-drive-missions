@@ -14,7 +14,7 @@ ok('car accelerates, brakes and reverses', () => {
   for (let i=0;i<120;i++) C.stepCar(car, {gas:true}, 1/60);
   assert(car.speed > 150 && car.x > 500);
   for (let i=0;i<240;i++) C.stepCar(car, {brake:true}, 1/60);
-  assert(car.speed < 0, 'brake creeps into reverse');
+  assert.strictEqual(car.speed, 0, 'brake holds the car at rest');
   car.gear='R'; car.speed=0;
   for (let i=0;i<60;i++) C.stepCar(car, {gas:true}, 1/60);
   assert(car.speed < -50, 'R gear drives backwards');
@@ -108,7 +108,7 @@ ok('v2: xp levels, achievements, daily challenge deterministic', () => {
   assert.deepStrictEqual(d1,d2);
   assert(d1.levelId>=1 && d1.levelId<=24 && d1.mod.bonus>0);
   assert.strictEqual(C.chapterOf(1),1); assert.strictEqual(C.chapterOf(24),3);
-  assert.strictEqual(C.VERSION,'4.1.0');
+  assert.match(C.VERSION, /^\d+\.\d+\.\d+$/);
   assert.strictEqual(C.VEHICLES.length,6);
 });
 ok('v4: real licensed photos embedded with credits', () => {
@@ -160,5 +160,59 @@ ok('v4.1: cache-busted subresources, photos wired, no emoji UI', () => {
   for (const [name, src] of [['index.html', html], ['game.js', game]])
     for (const ch of src)
       if (ch.codePointAt(0) > 0x2500) assert(allowed.has(ch), name + ' emoji/symbol U+' + ch.codePointAt(0).toString(16));
+});
+ok('braking stops without changing direction, and rain extends the stop', () => {
+  for (const gear of ['D', 'R']) {
+    const dry = C.makeCar(500, 620, 0);
+    dry.gear = gear;
+    dry.speed = gear === 'D' ? 100 : -100;
+    const wet = { ...dry, gripMul: 0.82 };
+    for (let i = 0; i < 8; i++) {
+      C.stepCar(dry, { brake: true }, 1 / 60);
+      C.stepCar(wet, { brake: true }, 1 / 60);
+    }
+    assert(Math.abs(wet.speed) > Math.abs(dry.speed));
+    for (let i = 0; i < 60; i++) C.stepCar(dry, { brake: true }, 1 / 60);
+    assert.equal(dry.speed, 0);
+  }
+});
+ok('a centred-looking truck still has to fit inside the bay', () => {
+  const bay = { x: 700, y: 620, a: Math.PI / 2 };
+  const truck = C.makeCar(700, 640, bay.a, C.VEHICLES.find(v => v.id === 'truck'));
+  assert(!C.parkQuality(truck, bay).inside);
+  truck.y = 620; truck.a += Math.PI;
+  assert(C.parkQuality(truck, bay).ok);
+});
+ok('routing traces streets to every mission destination', () => {
+  const start = { x: 850, y: 620 };
+  for (const level of C.LEVELS) for (const finish of level.checkpoints || [level.bay]) {
+    assert(C.ROADS_X.includes(finish.x) && C.ROADS_Y.includes(finish.y));
+    const { points } = C.roadRoute(start, finish);
+    assert.deepEqual(points.at(-1), finish);
+    let from = start;
+    for (const to of points) {
+      assert((from.x === to.x && C.ROADS_X.includes(to.x)) || (from.y === to.y && C.ROADS_Y.includes(to.y)));
+      from = to;
+    }
+  }
+});
+ok('electric driving spends charge, regenerative braking recovers it, and stations cap it at full', () => {
+  assert(C.batteryStep(24, { gas: true }, 180, 1, false) < 24);
+  assert(C.batteryStep(24, { brake: true }, 100, 1, false) > 24);
+  assert.strictEqual(C.batteryStep(0.1, { gas: true }, 180, 1, false), 0);
+  assert.strictEqual(C.batteryStep(90, {}, 0, 1, true), 100);
+  assert.strictEqual(C.batteryStep(24, {}, 0, 1, false), 24);
+  assert.equal(new Set(C.TOUR_PLACES.map(place => place.id)).size, 6);
+  for (const place of C.TOUR_PLACES) assert(C.ROADS_X.includes(place.x) && C.ROADS_Y.includes(place.y));
+});
+ok('traffic queues behind cars in its lane and leaves adjacent traffic alone', () => {
+  const segment = [{ x: 260, y: 240 }, { x: 700, y: 240 }, { x: 700, y: 620 }, { x: 260, y: 620 }];
+  const tail = { route: segment, seg: 0, t: 0.2, speed: 140, lane: 34, a: 0, segLen: 440, x: 348, y: 274 };
+  const lead = { ...tail, t: 0.34, speed: 100, x: 409.6 };
+  C.stepTraffic([tail, lead], 1 / 60, null, 8);
+  assert(tail.braking && !lead.braking);
+  const neighbour = { ...tail, y: 206, lane: -34 };
+  C.stepTraffic([neighbour, lead], 1 / 60, null, 8);
+  assert(!neighbour.braking);
 });
 console.log('\n' + n + ' tests passed');

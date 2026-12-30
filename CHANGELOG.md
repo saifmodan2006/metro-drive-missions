@@ -1,5 +1,16 @@
 # Changelog
 
+## v4.0.1 — 2026-12-30
+- Fix: real photos not rendering for returning visitors. GitHub Pages /
+  browser cache served v3 `js/game.js` + `css/style.css` under the new v4
+  `index.html` (cache-busting the page URL does not bust subresources), so
+  the hero/garage showed v3 SVG cars and mission cards had no thumbnails.
+  All subresources now carry `?v=4.0.1`; bump the query every release.
+- Fix: "YOUR CAR · REAL PHOTO" hero label wrapping; mission-map header
+  coins/stars pill clipping at the right edge on small screens.
+- Regression test: subresources versioned, MetroPhotos/MODE_PHOTO wired,
+  no emoji in UI strings (17 tests total).
+
 ## v4.0.0 — 2026-12-30
 - Real photography replaces illustration: all 6 cars (City Hatch,
   Metro Sedan, Drift Coupe, Cargo Truck, Volt EV, Apex GT) and the

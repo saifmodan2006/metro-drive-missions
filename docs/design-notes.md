@@ -274,3 +274,10 @@ canvas city — textured and graded, but stylised, not photorealistic.
 That is a genre/format limit of a dependency-free browser game, stated
 plainly rather than dressed up. A real-device visual pass is still
 worthwhile; automated checks cover layout maths, tests and smoke flow.
+
+## v4.0.1 cache lesson
+
+Returning visitors saw v4 HTML with cached v3 `game.js`/`style.css`, so the
+photo UI never rendered. Cache-busting the page URL does not bust
+subresources. Rule: every CSS/JS reference in `index.html` carries
+`?v=<version>`, bumped on every release, enforced by a regression test.

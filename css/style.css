@@ -502,3 +502,17 @@ kbd{background:#26292e;border-color:#3a3f47}
   .level-thumb{height:92px}
   .hero h1{font-size:36px}
 }
+
+/* v4.0.1 fixes: hero plate never wraps; header wallet never clips */
+.hero-plate{flex-wrap:nowrap;min-width:0}
+.hero-plate span{white-space:nowrap;letter-spacing:.08em;font-size:10.5px;overflow:hidden;text-overflow:ellipsis}
+.hero-plate strong{white-space:nowrap;flex:0 0 auto}
+.panel-head{gap:10px;min-width:0}
+.panel-head h2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.panel-head .wallet{flex:0 0 auto;white-space:nowrap}
+@media (max-width:480px){
+  .panel-head{padding-left:14px;padding-right:14px}
+  .panel-head h2{font-size:19px}
+  .wallet.small{padding:6px 10px;font-size:13px;gap:6px}
+  .back{padding-left:10px;padding-right:10px}
+}

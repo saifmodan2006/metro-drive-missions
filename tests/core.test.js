@@ -108,7 +108,7 @@ ok('v2: xp levels, achievements, daily challenge deterministic', () => {
   assert.deepStrictEqual(d1,d2);
   assert(d1.levelId>=1 && d1.levelId<=24 && d1.mod.bonus>0);
   assert.strictEqual(C.chapterOf(1),1); assert.strictEqual(C.chapterOf(24),3);
-  assert.strictEqual(C.VERSION,'4.0.0');
+  assert.strictEqual(C.VERSION,'4.0.1');
   assert.strictEqual(C.VEHICLES.length,6);
 });
 ok('v4: real licensed photos embedded with credits', () => {
@@ -136,5 +136,23 @@ ok('v4: real licensed photos embedded with credits', () => {
   const R = require('../js/car-art.js'); // v4 realism helpers (legacy filename)
   assert.strictEqual(R.asphaltPattern(null, false), null, 'no DOM -> null pattern');
   assert.strictEqual(typeof R.grade, 'function');
+});
+
+ok('v4.0.1: cache-busted subresources, photos wired, no emoji UI', () => {
+  const fs = require('fs');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  const game = fs.readFileSync(__dirname + '/../js/game.js', 'utf8');
+  for (const sub of ['css/style.css','js/core.js','js/photos.js','js/car-art.js','js/game.js'])
+    assert(html.includes(sub + '?v=' + C.VERSION), sub + ' must carry ?v=' + C.VERSION);
+  const subs = [...html.matchAll(/(?:src|href)="((?:css|js)\/[^"]+)"/g)].map(m => m[1]);
+  assert.strictEqual(subs.length, 5, 'exactly 5 local subresources');
+  for (const s of subs) assert(s.endsWith('?v=' + C.VERSION), 'unversioned subresource: ' + s);
+  assert(game.includes('window.MetroPhotos') && game.includes('MODE_PHOTO'), 'game.js references MetroPhotos + MODE_PHOTO');
+  assert(game.includes("'level-thumb'") && game.includes("'photo'"), 'photo img classes used');
+  // No emoji in UI strings; allow typographic symbols only (star, middot, arrows, check, multiplication)
+  const allowed = new Set(['\u2605','\u00b7','\u2190','\u2191','\u2193','\u2713','\u00d7','\u2014','\u2013','\u2026']);
+  for (const [name, src] of [['index.html', html], ['game.js', game]])
+    for (const ch of src)
+      if (ch.codePointAt(0) > 0x2500) assert(allowed.has(ch), name + ' emoji/symbol U+' + ch.codePointAt(0).toString(16));
 });
 console.log('\n' + n + ' tests passed');

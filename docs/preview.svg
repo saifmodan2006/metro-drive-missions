@@ -10,5 +10,5 @@
 <rect x="60" y="60" width="520" height="210" rx="24" fill="rgba(11,30,51,.92)"/>
 <text x="95" y="140" font-family="system-ui" font-size="58" font-weight="900" fill="#fff">Metro Drive</text>
 <text x="95" y="200" font-family="system-ui" font-size="58" font-weight="900" fill="#ffd23f">Missions</text>
-<text x="95" y="242" font-family="system-ui" font-size="24" fill="#dbe7f2">Parking · Speed · Drift · Fuel · Highway · VIP</text>
+<text x="95" y="242" font-family="system-ui" font-size="24" fill="#dbe7f2">24 missions · Free Roam · Daily · Night &amp; Rain · v2</text>
 </svg>

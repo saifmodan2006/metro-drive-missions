@@ -3,8 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Metro Drive Missions — open-source city driving game</title>
-<meta name="description" content="Free open-source mission driving game in your browser: parking, speed, drift, fuel-saver, highway and VIP missions in city traffic. No install, no ads, works offline.">
+<title>Metro Drive Missions v2 — open-source city driving game</title>
+<meta name="description" content="Free open-source mission driving game in your browser: 24 missions — parking, speed, drift, fuel-saver, highway, VIP, slalom and delivery — plus Free Roam, daily challenges, nitro, night and rain. No install, no ads.">
+<meta name="version" content="2.0.0">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1e33'/%3E%3Cpath d='M14 42l6-16h24l6 16' stroke='%23ffd23f' stroke-width='5' fill='none' stroke-linecap='round'/%3E%3Crect x='10' y='40' width='44' height='10' rx='4' fill='%23e23b3b'/%3E%3Ccircle cx='20' cy='52' r='5' fill='%23fff'/%3E%3Ccircle cx='44' cy='52' r='5' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -22,27 +23,47 @@
     </div>
     <div class="hud-card timer-card"><div class="hud-label">Time</div><div id="hud-time">1:15</div></div>
     <div class="hud-actions">
-      <button class="icon-btn" id="btn-pause" aria-label="Pause" title="Pause (P)"><svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
-      <button class="icon-btn" id="btn-restart" aria-label="Restart" title="Restart (R)"><svg viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 1-6.3 4H3.5L7 4.5 10.6 9H8A5 5 0 1 0 12 7z"/></svg></button>
+      <button class="icon-btn" id="btn-horn" aria-label="Horn" title="Horn (H)"><svg viewBox="0 0 24 24"><path d="M3 10v4h4l5 4V6L7 10H3zm13.5 2a3.5 3.5 0 0 0-2-3.2v6.4a3.5 3.5 0 0 0 2-3.2zm-2-7.5v2.1a6 6 0 0 1 0 10.8v2.1a8 8 0 0 0 0-15z"/></svg></button>
+      <button class="icon-btn" id="btn-photo" aria-label="Save photo" title="Photo (download PNG)"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.4" fill="#0b1e33"/></svg></button>
+      <button class="icon-btn" id="btn-camera" aria-label="Camera zoom" title="Camera (C)"><svg viewBox="0 0 24 24"><path d="M12 5l7 14H5z"/><path d="M12 10l3.5 7h-7z" fill="#0b1e33"/></svg></button>
       <button class="icon-btn" id="btn-sound" aria-label="Sound on or off" title="Sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l6 5V4L8 9H4z"/></svg></button>
-      <button class="icon-btn" id="btn-camera" aria-label="Camera zoom" title="Camera (C)"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.4" fill="#0b1e33"/></svg></button>
+      <button class="icon-btn" id="btn-restart" aria-label="Restart" title="Restart (R)"><svg viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 1-6.3 4H3.5L7 4.5 10.6 9H8A5 5 0 1 0 12 7z"/></svg></button>
+      <button class="icon-btn" id="btn-pause" aria-label="Pause" title="Pause (P)"><svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
     </div>
   </div>
-  <canvas id="minimap" width="168" height="118" aria-hidden="true"></canvas>
+  <canvas id="minimap" width="196" height="136" aria-hidden="true"></canvas>
   <div id="guide-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2l7 12h-4v8h-6v-8H5z"/></svg><span id="guide-dist">0 m</span></div>
   <div id="toast" role="status"></div>
+  <div id="achieve-toast" role="status"></div>
   <div class="dash">
-    <div class="damage-wrap"><span>Damage</span><div class="meter damage"><div id="hud-damage"></div></div></div>
-    <div class="speedo"><div id="hud-speed">0</div><div class="speedo-unit">km/h</div></div>
+    <div class="dash-left">
+      <div class="damage-wrap"><span>Damage</span><div class="meter damage"><div id="hud-damage"></div></div></div>
+      <div class="nitro-wrap"><span>Nitro · Shift</span><div class="meter nitro"><div id="hud-nitro"></div></div></div>
+    </div>
+    <div class="speedo" aria-label="Speedometer">
+      <svg viewBox="0 0 120 120" class="speedo-dial">
+        <circle cx="60" cy="60" r="54" class="dial-face"/>
+        <g id="dial-ticks"></g>
+        <line id="dial-needle" x1="60" y1="60" x2="60" y2="16"/>
+        <circle cx="60" cy="60" r="7" class="dial-hub"/>
+      </svg>
+      <div class="speedo-read"><span id="hud-speed">0</span><small>km/h</small></div>
+    </div>
     <div class="gear" id="hud-gear" title="Gear (G to toggle)">D</div>
   </div>
   <!-- Touch controls -->
   <div id="touch" aria-hidden="false">
-    <div class="touch-left">
+    <div class="touch-left" id="touch-buttons">
       <button class="touch-btn steer" data-k="left" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8z"/></svg></button>
       <button class="touch-btn steer" data-k="right" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8z"/></svg></button>
     </div>
+    <div class="touch-left hidden" id="touch-wheel-wrap">
+      <div id="steer-wheel" role="slider" aria-label="Steering wheel — drag to steer" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+        <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="wheel-rim"/><circle cx="60" cy="60" r="17" class="wheel-hub"/><path d="M60 60 L14 44 M60 60 L106 44 M60 60 L60 108" class="wheel-spoke"/><circle cx="60" cy="10" r="5" class="wheel-mark"/></svg>
+      </div>
+    </div>
     <div class="touch-right">
+      <button class="touch-btn small nitro-btn" data-k="nitro" aria-label="Nitro boost">N₂O</button>
       <button class="touch-btn small" id="touch-gear" aria-label="Toggle gear">R</button>
       <button class="touch-btn small" data-k="hand" aria-label="Handbrake">HB</button>
       <button class="touch-btn pedal brake" data-k="brake" aria-label="Brake">BRAKE</button>
@@ -55,30 +76,49 @@
 <main id="screens">
   <section class="screen" id="screen-home">
     <div class="hero">
-      <div class="logo-badge"><svg viewBox="0 0 64 64"><path d="M14 40l6-16h24l6 16" stroke="#ffd23f" stroke-width="5" fill="none" stroke-linecap="round"/><rect x="10" y="38" width="44" height="11" rx="4" fill="#e23b3b"/><circle cx="20" cy="51" r="5" fill="#fff"/><circle cx="44" cy="51" r="5" fill="#fff"/></svg></div>
-      <h1>Metro Drive<br><span>Missions</span></h1>
-      <p class="tagline">Short city missions. Clean driving wins.<br>Parking, speed, drift, fuel-saver, highway &amp; VIP runs — free, open source, no ads.</p>
-      <div class="wallet"><span class="coin-dot"></span><strong id="home-coins">0</strong> coins <span class="wallet-sep">·</span> <span class="star-ico">★</span> <strong id="home-stars">0</strong>/45</div>
-      <nav class="menu">
-        <button class="btn primary big" id="btn-play">Play missions</button>
-        <button class="btn" id="btn-garage">Garage &amp; upgrades</button>
+      <div class="profile-bar">
+        <div class="profile-id"><div class="avatar"><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5z"/></svg></div>
+          <div class="profile-text"><strong id="profile-name">Driver</strong><span id="profile-level">Level 1</span>
+            <div class="xp-bar"><div id="xp-fill"></div></div></div></div>
+        <div class="wallet"><span class="coin-dot"></span><strong id="home-coins">0</strong><span class="wallet-sep">·</span><span class="star-ico">★</span><strong id="home-stars">0</strong>/72</div>
+      </div>
+      <div class="hero-stage">
+        <canvas id="hero-car" width="520" height="230" aria-hidden="true"></canvas>
+        <h1>Metro Drive <span>Missions</span></h1>
+        <p class="tagline">Short city missions. Clean driving wins. <span class="ver-chip">v2.0</span></p>
+      </div>
+      <div class="mode-cards">
+        <button class="mode-card primary-card" id="btn-play"><svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg><strong>Missions</strong><span>24 levels · 8 modes</span></button>
+        <button class="mode-card" id="btn-free"><svg viewBox="0 0 24 24"><path d="M5 21L10 3h2L9 21H5zm12 0L14 3h2l4 18h-3zM11 5h2v3h-2zm0 6h2v3h-2zm0 6h2v3h-2z"/></svg><strong>Free Roam</strong><span>No clock, just drive</span></button>
+        <button class="mode-card" id="btn-daily"><svg viewBox="0 0 24 24"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-15l1.5 3h-3L12 2zm7 3l-1 3.2-2.6-1.6L17 5l2 0zm-14 0l1.6 1.6L4 8.2 3 5h2zM2 12h4v2H2zm16 0h4v2h-4z"/></svg><strong>Daily</strong><span id="daily-label">Today's challenge</span></button>
+        <button class="mode-card" id="btn-garage"><svg viewBox="0 0 24 24"><path d="M4 16l1.6-6A2 2 0 0 1 7.5 8.5h9A2 2 0 0 1 18.4 10L20 16v4h-2.5v-2h-11v2H4v-4zm3.5-1.5A1.8 1.8 0 1 0 7.5 18a1.8 1.8 0 0 0 0-3.5zm9 0A1.8 1.8 0 1 0 16.5 18a1.8 1.8 0 0 0 0-3.5zM7 12h10l-1-2.5H8L7 12z"/></svg><strong>Garage</strong><span id="garage-label">6 cars · upgrades</span></button>
+      </div>
+      <nav class="menu-row">
+        <button class="btn" id="btn-achievements">Achievements</button>
         <button class="btn" id="btn-how">How to play</button>
         <button class="btn ghost" id="btn-settings">Settings</button>
       </nav>
-      <p class="fineprint">Keyboard: WASD / arrows · Space handbrake · G gear · C camera · P pause · R restart<br>Touch pedals &amp; steering appear on mobile. Progress saves in your browser.</p>
+      <p class="fineprint">WASD/arrows drive · Space handbrake · <b>Shift nitro</b> · H horn · G gear · C camera · P pause · R restart<br>Touch pedals, buttons or steering wheel on mobile. Progress saves in your browser. Free, open source, no ads.</p>
     </div>
   </section>
 
   <section class="screen hidden" id="screen-levels">
     <div class="panel wide">
-      <header class="panel-head"><button class="back" data-go="home">← Back</button><h2>Mission map</h2><div class="wallet small"><span class="coin-dot"></span><strong id="levels-coins">0</strong></div></header>
+      <header class="panel-head"><button class="back" data-go="home">← Back</button><h2>Mission map</h2><div class="wallet small"><span class="coin-dot"></span><strong id="levels-coins">0</strong><span class="wallet-sep">·</span><span class="star-ico">★</span><strong id="levels-stars">0</strong>/72</div></header>
       <div id="level-grid"></div>
     </div>
   </section>
 
   <section class="screen hidden" id="screen-garage">
     <div class="panel wide">
-      <header class="panel-head"><button class="back" data-go="home">← Back</button><h2>Garage</h2><div class="wallet small"><span class="coin-dot"></span><strong id="garage-coins">0</strong></div></header>
+      <header class="panel-head"><button class="back" data-go="home">← Back</button><h2>Garage showroom</h2><div class="wallet small"><span class="coin-dot"></span><strong id="garage-coins">0</strong></div></header>
+      <div class="showroom">
+        <canvas id="showroom-car" width="460" height="240" aria-label="Selected car preview"></canvas>
+        <div class="showroom-info">
+          <h3 id="showroom-name">City Hatch</h3><p id="showroom-desc"></p>
+          <div id="showroom-stats"></div>
+        </div>
+      </div>
       <div id="vehicle-list"></div>
       <h3 class="subhead">Paint</h3><div id="paint-row"></div>
       <h3 class="subhead">Upgrades <span class="hint">(apply to every car)</span></h3>
@@ -86,17 +126,25 @@
     </div>
   </section>
 
+  <section class="screen hidden" id="screen-achievements">
+    <div class="panel wide">
+      <header class="panel-head"><button class="back" data-go="home">← Back</button><h2>Achievements</h2><div class="wallet small"><strong id="ach-count">0</strong>/12</div></header>
+      <div id="ach-grid"></div>
+    </div>
+  </section>
+
   <section class="screen hidden" id="screen-how">
     <div class="panel">
       <header class="panel-head"><button class="back" data-go="home">← Back</button><h2>How to play</h2></header>
       <div class="how-grid">
-        <div><h3>Drive</h3><p><kbd>W</kbd>/<kbd>↑</kbd> gas · <kbd>S</kbd>/<kbd>↓</kbd> brake &amp; creep · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Space</kbd> handbrake · <kbd>G</kbd> gear D/R · <kbd>C</kbd> camera · <kbd>P</kbd> pause · <kbd>R</kbd> restart. On mobile use the on-screen steering and pedals.</p></div>
-        <div><h3>Parking</h3><p>Stop fully inside the glowing bay, centred and straight. Use reverse and small corrections — there is no shame in a second attempt.</p></div>
-        <div><h3>Speed &amp; Highway</h3><p>Clear checkpoint rings in order before time runs out. Highway is straighter and busier: one lane change at a time.</p></div>
-        <div><h3>Drift</h3><p>At speed, steer into a corner and hold the handbrake to slide. Fill the drift meter before the clock ends.</p></div>
-        <div><h3>Fuel Saver</h3><p>A nearly empty tank. Gentle throttle, steady speed, coast early. Flooring it empties the tank fast.</p></div>
-        <div><h3>VIP Smooth</h3><p>Your passenger feels hard braking, sharp turns and handbrake slides. Keep comfort high to the drop-off.</p></div>
-        <div><h3>Stars &amp; coins</h3><p>Finish for 1 star, drive clean for the 2nd, finish with time to spare for the 3rd. Coins buy cars, paint and upgrades in the garage.</p></div>
+        <div><h3>Drive</h3><p><kbd>W</kbd>/<kbd>↑</kbd> gas · <kbd>S</kbd>/<kbd>↓</kbd> brake · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Space</kbd> handbrake · <kbd>Shift</kbd> nitro · <kbd>H</kbd> horn · <kbd>G</kbd> gear D/R · <kbd>C</kbd> camera · <kbd>P</kbd> pause · <kbd>R</kbd> restart. Mobile: pedals + buttons or drag the steering wheel (Settings).</p></div>
+        <div><h3>Traffic lights</h3><p>Junctions have real lights and traffic obeys them. Running a red in a mission costs 3 seconds — brake for amber.</p></div>
+        <div><h3>Parking</h3><p>Stop fully inside the glowing bay, centred and straight. Reverse early, correct small.</p></div>
+        <div><h3>Speed, Highway, Slalom, Delivery</h3><p>Clear rings in order before time runs out. Slalom rewards rhythm; Delivery is a multi-drop route; Highway is fast and busy.</p></div>
+        <div><h3>Drift</h3><p>At speed, steer into a corner and hold handbrake. Drifting also refills your nitro meter.</p></div>
+        <div><h3>Fuel Saver &amp; VIP</h3><p>Gentle throttle saves fuel. Smooth inputs keep your passenger comfortable.</p></div>
+        <div><h3>Free Roam &amp; Daily</h3><p>Free Roam: no clock, explore the city, earn distance coins. Daily: one seeded challenge per date with night/rain twists and bonus coins.</p></div>
+        <div><h3>Stars, XP &amp; coins</h3><p>Finish / clean / fast = up to 3 stars. XP levels up your driver profile; coins buy cars, paint and upgrades. Night and rain are in Settings.</p></div>
       </div>
     </div>
   </section>
@@ -106,9 +154,13 @@
       <header class="panel-head"><button class="back" data-go="home">← Back</button><h2>Settings</h2></header>
       <label class="setting"><span>Sound effects</span><input type="checkbox" id="set-sound"></label>
       <label class="setting"><span>Shadows &amp; detail</span><input type="checkbox" id="set-quality"></label>
+      <label class="setting"><span>Time of day</span><select id="set-time"><option value="day">Day</option><option value="dusk">Dusk</option><option value="night">Night</option></select></label>
+      <label class="setting"><span>Weather</span><select id="set-weather"><option value="clear">Clear</option><option value="rain">Rain</option></select></label>
       <label class="setting"><span>Touch controls</span><select id="set-touch"><option value="auto">Auto (touch devices)</option><option value="on">Always show</option><option value="off">Hide</option></select></label>
+      <label class="setting"><span>Steering style</span><select id="set-steering"><option value="buttons">Buttons</option><option value="wheel">Steering wheel</option></select></label>
       <label class="setting"><span>Steering sensitivity</span><input type="range" id="set-steer" min="70" max="140" step="5"></label>
       <button class="btn danger" id="btn-reset">Reset all progress</button>
+      <p class="fineprint center">Metro Drive Missions v2.0.0 · MIT open source</p>
     </div>
   </section>
 
@@ -131,7 +183,9 @@
   <section class="screen hidden" id="screen-pause">
     <div class="panel narrow center">
       <h2>Paused</h2>
+      <p class="pause-sub" id="pause-sub"></p>
       <button class="btn primary big" id="btn-resume">Resume</button>
+      <button class="btn" id="btn-pause-photo">Save photo (PNG)</button>
       <button class="btn" id="btn-pause-restart">Restart mission</button>
       <button class="btn ghost" id="btn-quit">Quit to mission map</button>
     </div>
@@ -145,9 +199,11 @@
       <p id="result-detail"></p>
       <div class="brief-stats">
         <div><span>Coins</span><strong id="result-coins">+0</strong></div>
+        <div><span>XP</span><strong id="result-xp">+0</strong></div>
         <div><span>Damage</span><strong id="result-damage">0%</strong></div>
-        <div><span>Time left</span><strong id="result-time">0s</strong></div>
+        <div><span>Time</span><strong id="result-time">0s</strong></div>
       </div>
+      <div id="result-ach"></div>
       <button class="btn primary big" id="btn-next">Next mission</button>
       <button class="btn" id="btn-retry">Retry for 3 stars</button>
       <button class="btn ghost" data-go="levels">Mission map</button>

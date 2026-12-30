@@ -9,6 +9,7 @@
   const lerp = (a, b, t) => a + (b - a) * t;
   function angleDiff(a, b) { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; }
 
+  const VERSION = '2.0.0';
   const WORLD = { w: 2600, h: 1800 };
   // Road grid: vertical / horizontal road centre lines
   const ROADS_X = [260, 700, 1140, 1580, 2020, 2380];
@@ -20,8 +21,10 @@
     { id: 'sedan', name: 'Metro Sedan', desc: 'Smooth all-rounder for VIP and fuel runs.', price: 300, maxSpeed: 355, accel: 235, grip: 1.08, armour: 1.1, w: 33, h: 60, color: '#94a3b8', accent: '#111827' },
     { id: 'coupe', name: 'Drift Coupe', desc: 'Rear-drive feel, sharp steering, loves corners.', price: 650, maxSpeed: 405, accel: 285, grip: 1.22, armour: 0.8, w: 33, h: 58, color: '#e23b3b', accent: '#111827' },
     { id: 'truck', name: 'Cargo Truck', desc: 'Big and sturdy. Parking it is the real boss level.', price: 900, maxSpeed: 290, accel: 170, grip: 0.86, armour: 1.7, w: 38, h: 72, color: '#f59e0b', accent: '#123a5c' },
+    { id: 'ev', name: 'Volt EV', desc: 'Silent electric punch, instant response, eco star.', price: 1200, maxSpeed: 380, accel: 330, grip: 1.12, armour: 0.95, w: 33, h: 58, color: '#19b5a6', accent: '#0b1e33' },
+    { id: 'gt', name: 'Apex GT', desc: 'The flagship. Brutal speed, demands respect.', price: 2000, maxSpeed: 470, accel: 360, grip: 1.3, armour: 0.75, w: 34, h: 60, color: '#111827', accent: '#ffd23f' },
   ];
-  const PAINTS = ['#f4f7f9', '#ffd23f', '#19b5a6', '#3b82f6', '#e23b3b', '#8b5cf6', '#111827', '#f97316'];
+  const PAINTS = ['#f4f7f9', '#ffd23f', '#19b5a6', '#3b82f6', '#e23b3b', '#8b5cf6', '#111827', '#f97316', '#ec4899', '#22c55e', '#0ea5e9', '#a16207'];
 
   // type: parking | speed | drift | fuel | highway | vip
   const LEVELS = [
@@ -40,6 +43,15 @@
     { id: 13, name: 'Drift Master', type: 'drift', brief: 'Fill a big meter in live traffic. Style counts, crashing does not.', time: 90, traffic: 8, cones: 12, driftTarget: 14, start: { x: 260, y: 240, a: 0 }, checkpoints: [{ x: 1140, y: 240 }, { x: 1140, y: 1380 }, { x: 2020, y: 1380 }], reward: 320 },
     { id: 14, name: 'Perfect Park', type: 'parking', brief: 'The examiner bay. Centre the car, align the angle, stop dead.', time: 90, traffic: 6, cones: 14, start: { x: 1580, y: 1640, a: -Math.PI / 2 }, bay: { x: 1140, y: 1000, a: 0 }, reward: 340 },
     { id: 15, name: 'Citywide Final', type: 'vip', brief: 'Final shift: a VIP cross-city run in the worst traffic. Smooth is fast.', time: 120, traffic: 12, cones: 10, start: { x: 260, y: 1000, a: 0 }, checkpoints: [{ x: 1140, y: 1000 }, { x: 1140, y: 240 }, { x: 2380, y: 240 }, { x: 2380, y: 1380 }], reward: 420 },
+    { id: 16, name: 'Slalom School', type: 'slalom', brief: 'Thread every gate ring in order. Smooth steering, no cone kisses.', time: 70, traffic: 3, cones: 16, start: { x: 260, y: 240, a: 0 }, checkpoints: [{ x: 700, y: 240 }, { x: 1140, y: 240 }, { x: 1580, y: 240 }, { x: 2020, y: 240 }, { x: 2380, y: 240 }], reward: 300 },
+    { id: 17, name: 'Parcel Dash', type: 'delivery', brief: 'Three drop-offs, one clock. Every ring is a customer waiting.', time: 95, traffic: 8, cones: 6, start: { x: 700, y: 1000, a: 0 }, checkpoints: [{ x: 1580, y: 1000 }, { x: 1580, y: 240 }, { x: 2380, y: 620 }], reward: 340 },
+    { id: 18, name: 'Night Park', type: 'parking', brief: 'A dark bay between cones. Headlights on, patience on.', time: 85, traffic: 5, cones: 16, start: { x: 2380, y: 1380, a: Math.PI }, bay: { x: 2020, y: 1000, a: Math.PI / 2 }, reward: 360 },
+    { id: 19, name: 'Turbo Straight', type: 'highway', brief: 'Hold nitro (Shift) on the straights, lift before traffic. Feel the boost.', time: 60, traffic: 12, cones: 2, start: { x: 260, y: 1380, a: 0 }, checkpoints: [{ x: 1140, y: 1380 }, { x: 2020, y: 1380 }, { x: 2380, y: 1380 }], reward: 380 },
+    { id: 20, name: 'Rain Drift', type: 'drift', brief: 'Wet streets, big slides. The meter fills fast — so does damage.', time: 90, traffic: 7, cones: 12, driftTarget: 16, start: { x: 1140, y: 240, a: Math.PI / 2 }, checkpoints: [{ x: 1140, y: 1000 }, { x: 2020, y: 1000 }, { x: 2020, y: 1640 }], reward: 420 },
+    { id: 21, name: 'Express Delivery', type: 'delivery', brief: 'Five drops across the whole city. Route knowledge is speed.', time: 120, traffic: 11, cones: 8, start: { x: 260, y: 620, a: 0 }, checkpoints: [{ x: 1140, y: 620 }, { x: 1140, y: 1380 }, { x: 2020, y: 1380 }, { x: 2020, y: 240 }, { x: 2380, y: 240 }], reward: 480 },
+    { id: 22, name: 'Slalom Master', type: 'slalom', brief: 'Eight gates, live traffic, no excuses. Rhythm is everything.', time: 85, traffic: 8, cones: 20, start: { x: 260, y: 1000, a: 0 }, checkpoints: [{ x: 700, y: 1000 }, { x: 1140, y: 1000 }, { x: 1580, y: 1000 }, { x: 2020, y: 1000 }, { x: 2380, y: 1000 }, { x: 2380, y: 620 }], reward: 500 },
+    { id: 23, name: 'Grand Tour VIP', type: 'vip', brief: 'The longest VIP ride in the city. Comfort is the whole job.', time: 140, traffic: 13, cones: 10, start: { x: 260, y: 240, a: 0 }, checkpoints: [{ x: 1580, y: 240 }, { x: 1580, y: 1000 }, { x: 700, y: 1000 }, { x: 700, y: 1640 }, { x: 2380, y: 1640 }], reward: 560 },
+    { id: 24, name: 'Metro Champion', type: 'speed', brief: 'The final exam: six rings, worst traffic, tightest clock. Earn the crown.', time: 105, traffic: 14, cones: 14, start: { x: 260, y: 1640, a: 0 }, checkpoints: [{ x: 1140, y: 1640 }, { x: 1140, y: 620 }, { x: 2020, y: 620 }, { x: 2020, y: 1380 }, { x: 700, y: 1380 }, { x: 700, y: 240 }], reward: 700 },
   ];
 
   function makeCar(x, y, a, veh) {
@@ -50,7 +62,8 @@
   function stepCar(car, input, dt) {
     const v = car.veh;
     const dir = car.gear === 'R' ? -1 : 1;
-    if (input.gas) car.speed += v.accel * dir * dt;
+    const boosting = input.nitro && input.gas && dir > 0;
+    if (input.gas) car.speed += v.accel * (boosting ? 1.85 : 1) * dir * dt;
     if (input.brake) {
       if (Math.abs(car.speed) > 12) car.speed -= Math.sign(car.speed) * 380 * dt; // braking
       else car.speed -= v.accel * 0.55 * dir * dt; // creep opposite
@@ -58,11 +71,11 @@
     // drag + rolling resistance
     car.speed -= car.speed * (input.hand ? 1.15 : 0.55) * dt;
     if (!input.gas && !input.brake && Math.abs(car.speed) < 4) car.speed = 0;
-    car.speed = clamp(car.speed, -v.maxSpeed * 0.42, v.maxSpeed);
-    const targetSteer = (input.left ? -1 : 0) + (input.right ? 1 : 0);
+    car.speed = clamp(car.speed, -v.maxSpeed * 0.42, v.maxSpeed * (boosting ? 1.28 : 1));
+    const targetSteer = typeof input.steerAnalog === 'number' ? clamp(input.steerAnalog, -1, 1) : (input.left ? -1 : 0) + (input.right ? 1 : 0);
     car.steer = lerp(car.steer, targetSteer, clamp(dt * 9, 0, 1));
     const speedFactor = clamp(Math.abs(car.speed) / 130, 0, 1) * (1 - clamp(Math.abs(car.speed) / (v.maxSpeed * 1.7), 0, 0.45));
-    const turn = car.steer * 2.15 * v.grip * speedFactor * Math.sign(car.speed || 1) * (input.hand ? 1.55 : 1);
+    const turn = car.steer * 2.15 * v.grip * (car.gripMul || 1) * speedFactor * Math.sign(car.speed || 1) * (input.hand ? 1.55 : 1);
     car.a += turn * dt;
     car.drift = lerp(car.drift, input.hand && Math.abs(car.speed) > 90 ? car.steer * 0.35 : 0, clamp(dt * 6, 0, 1));
     const moveA = car.a + car.drift * Math.sign(car.speed || 1);
@@ -165,10 +178,22 @@
     c.a = Math.atan2(dy, dx);
     c.segLen = len;
   }
-  function stepTraffic(cars, dt, player) {
+  /* Junction lights: 12s cycle. axis 'ns' = travelling vertically, 'ew' = horizontally. */
+  function trafficLightState(t, axis) {
+    const cyc = ((t % 12) + 12) % 12;
+    if (axis === 'ns') return cyc < 5 ? 'green' : cyc < 6 ? 'amber' : 'red';
+    return cyc >= 6 && cyc < 11 ? 'green' : cyc >= 11 ? 'amber' : 'red';
+  }
+  function stepTraffic(cars, dt, player, nowSec) {
     for (const c of cars) {
       let sp = c.speed;
       if (player && dist(c, player) < 130) sp *= 0.55; // traffic eases off near you
+      if (typeof nowSec === 'number') { // stop at red lights near the next junction
+        const B = c.route[(c.seg + 1) % 4];
+        const dEnd = Math.hypot(B.x - c.x, B.y - c.y);
+        const axis = Math.abs(Math.sin(c.a)) > 0.7 ? 'ns' : 'ew';
+        if (dEnd < 120 && trafficLightState(nowSec, axis) === 'red') sp *= clamp((dEnd - 62) / 58, 0, 1);
+      }
       c.t += (sp * dt) / (c.segLen || 400);
       while (c.t >= 1) { c.t -= 1; c.seg = (c.seg + 1) % 4; placeTraffic(c); }
       placeTraffic(c);
@@ -206,7 +231,49 @@
       armour: veh.armour * (1 + (up.armour || 0) * 0.3),
     });
   }
-  const MODE_LABEL = { parking: 'Parking', speed: 'Speed', drift: 'Drift', fuel: 'Fuel Saver', highway: 'Highway', vip: 'VIP Smooth' };
+  /* Nitro meter 0..100: drains while boosting, refills from clean fast driving + drift. */
+  function nitroStep(meter, input, car, dt) {
+    let m = meter;
+    if (input.nitro && input.gas && car.speed > 40) m -= 34 * dt;
+    else { m += (Math.abs(car.speed) > 160 ? 5.5 : 2.2) * dt; if (Math.abs(car.drift) > 0.1) m += 9 * dt; }
+    return clamp(m, 0, 100);
+  }
+  /* Driver XP -> level (level n needs 100*n cumulative-ish curve). */
+  function xpLevel(xp) {
+    let level = 1, need = 100, acc = 0;
+    while (xp >= acc + need) { acc += need; level++; need = 100 * level; }
+    return { level, into: xp - acc, need, pct: clamp((xp - acc) / need * 100, 0, 100) };
+  }
+  const ACHIEVEMENTS = [
+    { id: 'first-win', name: 'First Shift', desc: 'Complete your first mission', icon: 'flag' },
+    { id: 'perfect', name: 'Perfectionist', desc: 'Earn 3 stars on any mission', icon: 'star' },
+    { id: 'park-pro', name: 'Parking Pro', desc: 'Complete 3 parking missions', icon: 'park' },
+    { id: 'drift-king', name: 'Drift Royalty', desc: 'Complete 2 drift missions', icon: 'drift' },
+    { id: 'rich', name: 'Coin Collector', desc: 'Hold 1,500 coins at once', icon: 'coin' },
+    { id: 'garage', name: 'Collector', desc: 'Own 3 cars', icon: 'car' },
+    { id: 'halfway', name: 'Halfway Hero', desc: 'Unlock mission 13', icon: 'map' },
+    { id: 'champion', name: 'Metro Champion', desc: 'Complete mission 24', icon: 'trophy' },
+    { id: 'daily', name: 'Daily Driver', desc: 'Complete a daily challenge', icon: 'sun' },
+    { id: 'roamer', name: 'City Roamer', desc: 'Drive 2 km in Free Roam', icon: 'road' },
+    { id: 'clean', name: 'Clean Sheet', desc: 'Finish a mission with 0% damage', icon: 'shield' },
+    { id: 'nitro', name: 'Boost Addict', desc: 'Use nitro 20 times', icon: 'bolt' },
+  ];
+  /* Date-seeded daily challenge: same for everyone on that date, no server needed. */
+  function dailyChallenge(dateStr) {
+    let h = 2166136261;
+    for (const ch of String(dateStr)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+    const rnd = seededRand(h >>> 0);
+    const level = LEVELS[Math.floor(rnd() * LEVELS.length)];
+    const mods = [
+      { id: 'night', name: 'Night Shift', desc: 'Drive it at night', time: 'night', weather: 'clear', bonus: 150 },
+      { id: 'rain', name: 'Rain Check', desc: 'Drive it in the rain', time: 'day', weather: 'rain', bonus: 150 },
+      { id: 'dusk', name: 'Golden Hour', desc: 'Drive it at dusk', time: 'dusk', weather: 'clear', bonus: 120 },
+      { id: 'storm-night', name: 'Storm Night', desc: 'Night + rain. Good luck.', time: 'night', weather: 'rain', bonus: 250 },
+    ];
+    return { date: dateStr, levelId: level.id, mod: mods[Math.floor(rnd() * mods.length)] };
+  }
+  function chapterOf(levelId) { return levelId <= 8 ? 1 : levelId <= 16 ? 2 : 3; }
+  const MODE_LABEL = { parking: 'Parking', speed: 'Speed', drift: 'Drift', fuel: 'Fuel Saver', highway: 'Highway', vip: 'VIP Smooth', slalom: 'Slalom', delivery: 'Delivery', free: 'Free Roam' };
 
-  return { clamp, dist, lerp, angleDiff, WORLD, ROADS_X, ROADS_Y, ROAD_W, VEHICLES, PAINTS, LEVELS, makeCar, stepCar, circleRectHit, carRadius, collide, inZone, parkQuality, scoreMission, cityBlocks, coneField, makeTraffic, stepTraffic, seededRand, fuelBurn, driftEarned, comfortStep, applyUpgrades, MODE_LABEL };
+  return { VERSION, clamp, dist, lerp, angleDiff, WORLD, ROADS_X, ROADS_Y, ROAD_W, VEHICLES, PAINTS, LEVELS, makeCar, stepCar, circleRectHit, carRadius, collide, inZone, parkQuality, scoreMission, cityBlocks, coneField, makeTraffic, stepTraffic, seededRand, fuelBurn, driftEarned, comfortStep, applyUpgrades, MODE_LABEL, trafficLightState, nitroStep, xpLevel, ACHIEVEMENTS, dailyChallenge, chapterOf };
 });

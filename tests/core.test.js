@@ -3,10 +3,10 @@ const assert = require('assert');
 const C = require('../js/core.js');
 let n = 0; const ok = (name, fn) => { fn(); n++; console.log('ok -', name); };
 
-ok('15 levels, all six modes present', () => {
-  assert.strictEqual(C.LEVELS.length, 15);
+ok('24 levels, all modes present', () => {
+  assert.strictEqual(C.LEVELS.length, 24);
   const types = new Set(C.LEVELS.map(l => l.type));
-  ['parking','speed','drift','fuel','highway','vip'].forEach(t => assert(types.has(t), t));
+  ['parking','speed','drift','fuel','highway','vip','slalom','delivery'].forEach(t => assert(types.has(t), t));
   C.LEVELS.forEach(l => { assert(l.time > 0 && l.reward > 0 && l.start); if (l.type==='parking') assert(l.bay); else assert(l.checkpoints.length >= 2); });
 });
 ok('car accelerates, brakes and reverses', () => {
@@ -71,5 +71,44 @@ ok('city, cones and traffic are deterministic and sane', () => {
   const x0 = traffic[0].x; C.stepTraffic(traffic, 1, null);
   assert(traffic[0].x !== x0 || traffic[0].y !== 0);
   traffic.forEach(t => assert(t.x >= 0 && t.x <= C.WORLD.w && t.y >= 0 && t.y <= C.WORLD.h));
+});
+ok('v2: nitro boosts top speed and drains/refills meter', () => {
+  const car = C.makeCar(500, 500, 0); car.speed = 300;
+  for (let i=0;i<180;i++) C.stepCar(car, {gas:true, nitro:true}, 1/60);
+  assert(car.speed > C.VEHICLES[0].maxSpeed, 'nitro exceeds stock top speed');
+  assert(C.nitroStep(80, {nitro:true, gas:true}, car, 1) < 50);
+  car.drift = 0.3; assert(C.nitroStep(50, {}, car, 1) > 55, 'drift refills nitro');
+});
+ok('v2: analog steering (wheel) turns proportionally', () => {
+  const a = C.makeCar(500,500,0); a.speed=200;
+  const b = C.makeCar(500,500,0); b.speed=200;
+  for (let i=0;i<30;i++){ C.stepCar(a,{gas:true,steerAnalog:0.3},1/60); C.stepCar(b,{gas:true,steerAnalog:1},1/60); }
+  assert(b.a > a.a * 1.8 && a.a > 0);
+});
+ok('v2: traffic lights cycle and never both green', () => {
+  for (let t=0;t<24;t+=0.5){
+    const ns=C.trafficLightState(t,'ns'), ew=C.trafficLightState(t,'ew');
+    assert(!(ns==='green' && ew==='green'), 'both green at '+t);
+  }
+  assert.strictEqual(C.trafficLightState(2,'ns'),'green');
+  assert.strictEqual(C.trafficLightState(8,'ew'),'green');
+  assert.strictEqual(C.trafficLightState(8,'ns'),'red');
+});
+ok('v2: traffic stops at red lights', () => {
+  const mk=()=>({route:[{x:260,y:240},{x:700,y:240},{x:700,y:620},{x:260,y:620}],seg:0,t:0.82,speed:120,color:'#fff',x:0,y:0,a:0,lane:34,segLen:440});
+  const run=(now)=>{ const cc=mk(); C.stepTraffic([cc],0.0001,null,now); const x0=cc.x; for(let i=0;i<45;i++) C.stepTraffic([cc],1/60,null,now); return cc.x-x0; };
+  // heading east (ew): red at t=2, green at t=8
+  assert(run(2) < run(8) * 0.6, 'red light holds traffic, green lets it flow');
+});
+ok('v2: xp levels, achievements, daily challenge deterministic', () => {
+  assert.strictEqual(C.xpLevel(0).level, 1);
+  assert(C.xpLevel(100).level >= 2 && C.xpLevel(5000).level > C.xpLevel(500).level);
+  assert.strictEqual(C.ACHIEVEMENTS.length, 12);
+  const d1=C.dailyChallenge('2026-12-31'), d2=C.dailyChallenge('2026-12-31');
+  assert.deepStrictEqual(d1,d2);
+  assert(d1.levelId>=1 && d1.levelId<=24 && d1.mod.bonus>0);
+  assert.strictEqual(C.chapterOf(1),1); assert.strictEqual(C.chapterOf(24),3);
+  assert.strictEqual(C.VERSION,'2.0.0');
+  assert.strictEqual(C.VEHICLES.length,6);
 });
 console.log('\n' + n + ' tests passed');

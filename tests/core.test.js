@@ -108,7 +108,26 @@ ok('v2: xp levels, achievements, daily challenge deterministic', () => {
   assert.deepStrictEqual(d1,d2);
   assert(d1.levelId>=1 && d1.levelId<=24 && d1.mod.bonus>0);
   assert.strictEqual(C.chapterOf(1),1); assert.strictEqual(C.chapterOf(24),3);
-  assert.strictEqual(C.VERSION,'2.0.0');
+  assert.strictEqual(C.VERSION,'3.0.0');
   assert.strictEqual(C.VEHICLES.length,6);
+});
+ok('v3: realistic SVG car art for every model and paint', () => {
+  const A = require('../js/car-art.js');
+  assert.strictEqual(A.VERSION, '3.0.0');
+  const bodies = new Set();
+  for (const v of C.VEHICLES) {
+    const svg = A.carSVG(v, '#e23b3b', { backdrop: true });
+    assert(svg.startsWith('<svg') && svg.includes('viewBox="0 0 640 264"'), v.id + ' svg');
+    assert(!svg.includes('NaN') && !svg.includes('undefined'), v.id + ' clean');
+    assert(svg.includes(v.name + ' illustration'), v.id + ' labelled');
+    bodies.add(A.MODELS[v.id].body);
+    // paint recolours: different paint -> different markup, same silhouette
+    assert(A.carSVG(v, '#22c55e') !== A.carSVG(v, '#3b82f6'), v.id + ' paint');
+  }
+  assert.strictEqual(bodies.size, 6, 'six distinct silhouettes');
+  // unique gradient ids across instances (no collisions on one page)
+  const two = A.carSVG(C.VEHICLES[0]) + A.carSVG(C.VEHICLES[0]);
+  const ids = [...two.matchAll(/id="(ca\d+)-body"/g)].map(m => m[1]);
+  assert.strictEqual(new Set(ids).size, 2, 'unique ids');
 });
 console.log('\n' + n + ' tests passed');

@@ -1,4 +1,4 @@
-/* Metro Drive Missions v2 — browser game (rendering, input, UI). Logic lives in core.js. */
+/* Metro Drive Missions v3 — browser game (rendering, input, UI). Logic lives in core.js. */
 (function () {
   'use strict';
   const C = window.MetroCore;
@@ -31,6 +31,7 @@
   function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
   const totalStars = () => Object.values(save.stars).reduce((a, b) => a + b, 0);
   const currentVehicle = () => C.VEHICLES.find(v => v.id === save.vehicle) || C.VEHICLES[0];
+  const carArt = (el, veh, paint, backdrop) => { const n = $(el); if (n && window.CarArt) n.innerHTML = window.CarArt.carSVG(veh, paint, { backdrop: !!backdrop }); };
   const todayStr = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
   /* ---------- sound (synthesised, no assets) ---------- */
@@ -230,6 +231,7 @@
       $('result-kicker').textContent = 'Mission failed';
       $('result-title').textContent = 'Not this time';
     }
+    carArt('result-car-art', currentVehicle(), save.paint || currentVehicle().color, true);
     $('result-detail').textContent = reason + bestNote + (violations ? ' Red-light violations: ' + violations + '.' : '');
     [...$('result-stars').children].forEach((el, i) => { el.className = i < stars ? 'on' : ''; });
     $('result-stars').style.display = isFree() ? 'none' : '';
@@ -473,6 +475,12 @@
     g.fillStyle = glass; roundRect(g, -w / 2 + 4.5, -h * 0.34, w - 9, h * 0.58, 8); g.fill();
     g.fillStyle = shade(body, 0.92); roundRect(g, -w / 2 + 6, -h * 0.13, w - 12, h * 0.3, 6); g.fill(); // roof
     g.fillStyle = 'rgba(255,255,255,.20)'; roundRect(g, -w / 2 + 7, -h * 0.32, w * 0.34, h * 0.16, 5); g.fill(); // windshield glint
+    // door seams, handles, shark-fin antenna, DRL strip (v3 detail)
+    g.strokeStyle = 'rgba(5,12,22,.35)'; g.lineWidth = 1.3;
+    for (const dy of [-h * 0.05, h * 0.22]) { g.beginPath(); g.moveTo(-w / 2 + 2, dy); g.lineTo(-w / 2 + 7, dy); g.moveTo(w / 2 - 7, dy); g.lineTo(w / 2 - 2, dy); g.stroke(); }
+    g.fillStyle = shade(body, 0.7); g.beginPath(); g.moveTo(-3, h * 0.2); g.lineTo(3, h * 0.2); g.lineTo(0, h * 0.3); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(125,211,252,.9)'; g.lineWidth = 1.8;
+    g.beginPath(); g.moveTo(-w / 2 + 3, -h / 2 + 7); g.lineTo(-w / 2 + 11, -h / 2 + 7); g.moveTo(w / 2 - 11, -h / 2 + 7); g.lineTo(w / 2 - 3, -h / 2 + 7); g.stroke();
     // mirrors
     g.fillStyle = shade(body, 0.8);
     roundRect(g, -w / 2 - 4, -h * 0.3, 5, 8, 2); g.fill(); roundRect(g, w / 2 - 1, -h * 0.3, 5, 8, 2); g.fill();
@@ -763,23 +771,9 @@
     $('garage-label').textContent = currentVehicle().name + ' · ' + save.owned.length + '/6 cars';
   }
   function drawHero() {
-    const cv = $('hero-car'); if (!cv) return;
-    const g = cv.getContext('2d');
-    g.clearRect(0, 0, cv.width, cv.height);
-    // road strip
-    g.fillStyle = 'rgba(11,30,51,.55)'; roundRect(g, 10, 168, 500, 44, 14); g.fill();
-    g.strokeStyle = 'rgba(255,230,150,.9)'; g.lineWidth = 4; g.setLineDash([30, 24]);
-    g.beginPath(); g.moveTo(16, 190); g.lineTo(504, 190); g.stroke(); g.setLineDash([]);
     const v = currentVehicle();
-    g.save(); g.translate(260, 112); g.scale(2.55, 2.55); g.rotate(Math.PI / 2);
-    g.translate(-260 / 2.55, -112 / 2.55);
-    drawCarShape(g, 102, 44, -Math.PI / 2, v.w, v.h, save.paint || v.color, v.accent,
-      { night: save.settings.time !== 'day', spoiler: v.id === 'coupe' || v.id === 'gt', steer: 0.25, spin: 1.2 });
-    g.restore();
-    // side cars for depth
-    const others = C.VEHICLES.filter(x => x.id !== v.id).slice(0, 2);
-    drawCarShape(g, 78, 128, -Math.PI / 2 + 0.5, 30, 52, others[0].color, others[0].accent, {});
-    drawCarShape(g, 448, 122, -Math.PI / 2 - 0.45, 30, 52, others[1].color, others[1].accent, {});
+    carArt('hero-car-art', v, save.paint || v.color, true);
+    const name = $('hero-car-name'); if (name) name.textContent = v.name;
   }
   const CHAPTERS = [
     { n: 1, name: 'Chapter 1 · City Basics', range: [1, 8] },
@@ -813,6 +807,7 @@
   let briefLevel = null;
   function openBrief(lv) {
     briefLevel = lv;
+    carArt('brief-car-art', currentVehicle(), save.paint || currentVehicle().color, true);
     $('brief-mode').textContent = C.MODE_LABEL[lv.type] + ' · Mission ' + lv.id + ' · Chapter ' + C.chapterOf(lv.id);
     $('brief-title').textContent = lv.name;
     $('brief-text').textContent = lv.brief;
@@ -866,16 +861,8 @@
       C.clamp(r[2], 4, 100) + '%"></div></div><output>' + r[1] + '</output></div>').join('');
   }
   function drawShowroom() {
-    const cv = $('showroom-car'); const g = cv.getContext('2d');
     const v = currentVehicle();
-    g.clearRect(0, 0, cv.width, cv.height);
-    g.fillStyle = 'rgba(11,30,51,.5)'; roundRect(g, 14, 188, 432, 34, 12); g.fill();
-    g.strokeStyle = 'rgba(255,230,150,.85)'; g.lineWidth = 3.5; g.setLineDash([26, 20]);
-    g.beginPath(); g.moveTo(20, 205); g.lineTo(440, 205); g.stroke(); g.setLineDash([]);
-    g.save(); g.translate(230, 108); g.scale(2.9, 2.9); g.translate(-230 / 2.9, -108 / 2.9);
-    drawCarShape(g, 79, 37, -Math.PI / 2, v.w, v.h, save.paint || v.color, v.accent,
-      { night: save.settings.time !== 'day', spoiler: v.id === 'coupe' || v.id === 'gt', steer: 0.3, spin: 0.8 });
-    g.restore();
+    carArt('showroom-car-art', v, save.paint || v.color, true);
     $('showroom-name').textContent = v.name;
     $('showroom-desc').textContent = v.desc;
     $('showroom-stats').innerHTML = statBars(v);
@@ -886,9 +873,8 @@
     C.VEHICLES.forEach(v => {
       const owned = save.owned.includes(v.id), selected = save.vehicle === v.id;
       const row = document.createElement('div'); row.className = 'vehicle' + (selected ? ' selected' : '');
-      const cv = document.createElement('canvas'); cv.width = 64; cv.height = 88;
-      drawCarShape(cv.getContext('2d'), 32, 44, -Math.PI / 2, v.w, v.h, selected && save.paint ? save.paint : v.color, v.accent,
-        { spoiler: v.id === 'coupe' || v.id === 'gt' });
+      const cv = document.createElement('div'); cv.className = 'vehicle-art';
+      cv.innerHTML = window.CarArt ? window.CarArt.carSVG(v, selected && save.paint ? save.paint : v.color, { reflection: false }) : '';
       const info = document.createElement('div');
       info.innerHTML = '<h3>' + v.name + '</h3><p>' + v.desc + '</p><div class="stats">Speed ' + Math.round(v.maxSpeed * 0.36) + ' km/h · Grip ' + v.grip.toFixed(2) + ' · Armour ' + v.armour.toFixed(1) + '</div>';
       const btn = document.createElement('button'); btn.className = 'btn' + (!owned || selected ? '' : ' primary');
@@ -1069,4 +1055,5 @@
   })();
 
   applySettings(); refreshWallets(); showScreen('home');
+  setTimeout(() => { const sp = $('splash'); if (sp) sp.classList.add('done'); }, 650);
 })();

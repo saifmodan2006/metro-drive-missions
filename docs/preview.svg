@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630">
+<rect width="1200" height="630" fill="#79a86b"/>
+<g fill="#3d4652"><rect x="180" y="0" width="130" height="630"/><rect x="560" y="0" width="130" height="630"/><rect x="940" y="0" width="130" height="630"/><rect x="0" y="130" width="1200" height="130"/><rect x="0" y="420" width="1200" height="130"/></g>
+<g stroke="#fff" stroke-width="5" stroke-dasharray="26 30" opacity=".8"><path d="M245 0v630M625 0v630M1005 0v630M0 195h1200M0 485h1200"/></g>
+<g><rect x="360" y="300" width="150" height="90" rx="10" fill="#d9c7a7"/><rect x="730" y="300" width="150" height="90" rx="10" fill="#c8d4de"/><rect x="360" y="20" width="150" height="80" rx="10" fill="#e3b7a0"/><rect x="730" y="560" width="150" height="60" rx="10" fill="#b9cdb4"/></g>
+<circle cx="625" cy="195" r="52" fill="rgba(255,210,63,.25)" stroke="#ffd23f" stroke-width="8"/>
+<text x="625" y="208" font-family="system-ui" font-size="42" font-weight="900" text-anchor="middle" fill="#0b1e33">1</text>
+<g transform="translate(470 485) rotate(90)"><rect x="-17" y="-30" width="34" height="60" rx="10" fill="#e23b3b"/><rect x="-13" y="-20" width="26" height="16" rx="5" fill="#182b3d"/><rect x="-13" y="8" width="26" height="12" rx="5" fill="#223d55"/><rect x="-17" y="-4" width="34" height="8" fill="#111827"/></g>
+<g transform="translate(820 195) rotate(90)"><rect x="-16" y="-28" width="32" height="56" rx="10" fill="#3b82f6"/><rect x="-12" y="-18" width="24" height="15" rx="5" fill="#182b3d"/></g>
+<rect x="60" y="60" width="520" height="210" rx="24" fill="rgba(11,30,51,.92)"/>
+<text x="95" y="140" font-family="system-ui" font-size="58" font-weight="900" fill="#fff">Metro Drive</text>
+<text x="95" y="200" font-family="system-ui" font-size="58" font-weight="900" fill="#ffd23f">Missions</text>
+<text x="95" y="242" font-family="system-ui" font-size="24" fill="#dbe7f2">Parking · Speed · Drift · Fuel · Highway · VIP</text>
+</svg>
